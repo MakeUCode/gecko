@@ -2,6 +2,7 @@
 #include "gecko/http_client.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -9,6 +10,41 @@
 #include <vector>
 
 namespace gecko {
+
+std::optional<std::string> detect_local_server(int timeout_seconds) {
+    CurlGlobal curl_global;
+
+    constexpr std::array<int, 6> kPorts{3000, 5173, 8000, 8080, 5000, 4200};
+    std::array<bool, 6> alive{};
+    std::vector<std::thread> probes;
+    probes.reserve(kPorts.size());
+
+    for (std::size_t i = 0; i < kPorts.size(); ++i) {
+        probes.emplace_back([&, i]() {
+            HttpClient client;
+            const std::string candidate = "http://127.0.0.1:" + std::to_string(kPorts[i]) + "/";
+            const RequestResult res = client.get(candidate, timeout_seconds);
+            alive[i] = res.success;
+        });
+    }
+
+    for (auto& t : probes) {
+        t.join();
+    }
+
+    for (std::size_t i = 0; i < kPorts.size(); ++i) {
+        if (alive[i]) {
+            return "http://127.0.0.1:" + std::to_string(kPorts[i]) + "/";
+        }
+    }
+    return std::nullopt;
+}
+
+RequestResult preflight_check(const Config& config) {
+    CurlGlobal curl_global;
+    HttpClient client;
+    return client.send(config);
+}
 
 LoadTestOutput run_load_test(const Config& config) {
     CurlGlobal curl_global;

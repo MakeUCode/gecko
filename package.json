@@ -1,0 +1,33 @@
+{
+  "name": "gecko-cli",
+  "version": "0.1.0",
+  "description": "Lightweight, multithreaded C++20 HTTP load-testing CLI. Measure what happens when your API gets busy.",
+  "bin": {
+    "gecko": "bin/gecko.js"
+  },
+  "scripts": {
+    "postinstall": "node scripts/postinstall.js"
+  },
+  "files": [
+    "bin/",
+    "scripts/",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "http",
+    "load-test",
+    "benchmark",
+    "cli",
+    "performance",
+    "api"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MakeUCode/gecko.git"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}

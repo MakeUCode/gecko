@@ -13,6 +13,7 @@ struct Config {
     int requests = 1;
     int concurrency = 1;
     int timeout_seconds = 10;
+    bool auto_mode = false;
 };
 
 } // namespace gecko

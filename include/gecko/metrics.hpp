@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <map>
+#include <string>
 #include <vector>
 
 namespace gecko {
@@ -26,6 +27,7 @@ struct Metrics {
     double requests_per_sec = 0.0;
     double error_rate_percent = 0.0;
 
+    std::string sample_error;
     std::map<long, int> status_counts;
 };
 

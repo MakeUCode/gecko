@@ -49,6 +49,11 @@ gecko --help
 # Show version
 gecko --version
 
+# Auto mode: auto-detect running local dev server (or pass URL), preflight check,
+# send 1,000 requests at 20 concurrency, and print a PASS/FAIL health verdict
+gecko auto
+gecko auto http://localhost:3000/api/health
+
 # Run 1,000 GET requests with 20 concurrent workers
 gecko run --url http://localhost:8000/api/users --requests 1000 --concurrency 20 --timeout 10
 
@@ -60,6 +65,22 @@ gecko run \
   --header "Authorization: Bearer secret-token" \
   --requests 200 \
   --concurrency 10
+```
+
+## Global / npm Installation
+
+Install globally from source using npm (requires a CMake build first during local development, or a published GitHub Release once tagged):
+
+```bash
+npm install -g .
+```
+
+Or once `v0.1.0` is published on npm:
+
+```bash
+npm install -g gecko-cli
+# or run without installing globally:
+npx gecko-cli auto http://localhost:3000
 ```
 
 ---
