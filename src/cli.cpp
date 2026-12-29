@@ -1,5 +1,8 @@
 #include "gecko/cli.hpp"
+#include "gecko/reporter.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <iostream>
 #include <stdexcept>
@@ -26,6 +29,12 @@ bool parse_positive_int(const std::string& text, int& out_value) {
     } catch (const std::out_of_range&) {
         return false;
     }
+}
+
+std::string to_upper(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return s;
 }
 
 CliResult make_error(const std::string& message) {
@@ -62,6 +71,8 @@ CliResult parse_cli(int argc, char* argv[]) {
     }
 
     Config config;
+    bool method_explicitly_set = false;
+
     for (int i = 2; i < argc; ++i) {
         std::string_view flag(argv[i]);
 
@@ -73,25 +84,48 @@ CliResult parse_cli(int argc, char* argv[]) {
             return true;
         };
 
-        if (flag == "--url") {
+        if (flag == "--url" || flag == "-u") {
             if (!next_value(config.url)) {
                 return make_error("Missing value for --url.");
             }
-        } else if (flag == "--requests") {
+        } else if (flag == "--requests" || flag == "-n") {
             std::string raw;
             if (!next_value(raw) || !parse_positive_int(raw, config.requests)) {
                 return make_error("--requests must be a positive integer.");
             }
-        } else if (flag == "--concurrency") {
+        } else if (flag == "--concurrency" || flag == "-c") {
             std::string raw;
             if (!next_value(raw) || !parse_positive_int(raw, config.concurrency)) {
                 return make_error("--concurrency must be a positive integer.");
             }
-        } else if (flag == "--timeout") {
+        } else if (flag == "--timeout" || flag == "-t") {
             std::string raw;
             if (!next_value(raw) || !parse_positive_int(raw, config.timeout_seconds)) {
                 return make_error("--timeout must be a positive integer (seconds).");
             }
+        } else if (flag == "--method" || flag == "-X") {
+            std::string raw;
+            if (!next_value(raw)) {
+                return make_error("Missing value for --method.");
+            }
+            config.method = to_upper(raw);
+            method_explicitly_set = true;
+            if (config.method != "GET" && config.method != "POST") {
+                return make_error("--method must be GET or POST.");
+            }
+        } else if (flag == "--body" || flag == "-d") {
+            if (!next_value(config.body)) {
+                return make_error("Missing value for --body.");
+            }
+            if (!method_explicitly_set) {
+                config.method = "POST";
+            }
+        } else if (flag == "--header" || flag == "-H") {
+            std::string header;
+            if (!next_value(header) || header.find(':') == std::string::npos) {
+                return make_error("--header must be formatted as 'Key: Value'.");
+            }
+            config.headers.push_back(header);
         } else {
             return make_error("Unknown option '" + std::string(flag) + "'.");
         }
@@ -108,16 +142,19 @@ CliResult parse_cli(int argc, char* argv[]) {
 }
 
 void print_help() {
-    std::cout << "Gecko - Lightweight HTTP Load Testing CLI\n\n"
-              << "Usage:\n"
+    print_banner();
+    std::cout << "Usage:\n"
               << "  gecko --help\n"
               << "  gecko --version\n"
               << "  gecko run --url <URL> [options]\n\n"
               << "Options:\n"
-              << "  --url <URL>            Target URL to test (required)\n"
-              << "  --requests <N>         Total number of requests (default: 1)\n"
-              << "  --concurrency <N>      Max concurrent requests (default: 1)\n"
-              << "  --timeout <SECONDS>    Request timeout in seconds (default: 10)\n";
+              << "  -u, --url <URL>            Target URL to test (required)\n"
+              << "  -n, --requests <N>         Total number of requests (default: 1)\n"
+              << "  -c, --concurrency <N>      Max concurrent requests in flight (default: 1)\n"
+              << "  -t, --timeout <SECONDS>    Request timeout in seconds (default: 10)\n"
+              << "  -X, --method <GET|POST>    HTTP method (default: GET, or POST if --body set)\n"
+              << "  -d, --body <DATA>          HTTP request body payload (e.g. JSON)\n"
+              << "  -H, --header <Key:Value>   Custom HTTP header (may be specified multiple times)\n";
 }
 
 void print_version() {

@@ -1,9 +1,11 @@
+#include "gecko/cli.hpp"
 #include "gecko/metrics.hpp"
 
 #include <cassert>
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <string>
 #include <vector>
 
 namespace {
@@ -27,6 +29,15 @@ gecko::RequestResult make_transport_err(double ms) {
     r.success = false;
     r.error_message = "Timed out";
     return r;
+}
+
+gecko::CliResult run_cli(std::vector<std::string> args) {
+    std::vector<char*> argv;
+    argv.reserve(args.size());
+    for (auto& s : args) {
+        argv.push_back(s.data());
+    }
+    return gecko::parse_cli(static_cast<int>(argv.size()), argv.data());
 }
 
 void test_empty_results() {
@@ -100,6 +111,48 @@ void test_mixed_errors_and_status_codes() {
     assert(m.status_counts.at(500) == 1);
 }
 
+void test_cli_parsing() {
+    {
+        const auto res = run_cli({"gecko", "--help"});
+        assert(res.action == gecko::CliAction::Help);
+    }
+    {
+        const auto res = run_cli({"gecko", "--version"});
+        assert(res.action == gecko::CliAction::Version);
+    }
+    {
+        const auto res = run_cli({"gecko", "run", "--url", "http://localhost:8000/api",
+                                  "--requests", "50", "--concurrency", "5", "--timeout", "15"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.url == "http://localhost:8000/api");
+        assert(res.config.method == "GET");
+        assert(res.config.requests == 50);
+        assert(res.config.concurrency == 5);
+        assert(res.config.timeout_seconds == 15);
+    }
+    {
+        const auto res = run_cli({"gecko", "run", "-u", "http://localhost:8000/items",
+                                  "-d", "{\"name\":\"gecko\"}",
+                                  "-H", "Authorization: Bearer token123"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.method == "POST");
+        assert(res.config.body == "{\"name\":\"gecko\"}");
+        assert(res.config.headers.size() == 1);
+    }
+    {
+        const auto res = run_cli({"gecko", "run", "--requests", "10"});
+        assert(res.action == gecko::CliAction::Error);
+    }
+    {
+        const auto res = run_cli({"gecko", "run", "--url", "http://localhost", "--requests", "-5"});
+        assert(res.action == gecko::CliAction::Error);
+    }
+    {
+        const auto res = run_cli({"gecko", "run", "--url", "http://localhost", "--method", "DELETE"});
+        assert(res.action == gecko::CliAction::Error);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -107,7 +160,8 @@ int main() {
     test_single_result();
     test_percentiles_nearest_rank();
     test_mixed_errors_and_status_codes();
+    test_cli_parsing();
 
-    std::cout << "All metrics_tests passed.\n";
+    std::cout << "All metrics and CLI tests passed.\n";
     return 0;
 }

@@ -35,7 +35,7 @@ LoadTestOutput run_load_test(const Config& config) {
                 if (idx >= config.requests) {
                     break;
                 }
-                local_results.push_back(client.get(config.url, config.timeout_seconds));
+                local_results.push_back(client.send(config));
             }
 
             std::lock_guard<std::mutex> lock(results_mutex);

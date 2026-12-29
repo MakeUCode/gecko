@@ -1,55 +1,83 @@
 # Gecko
 
 ```text
-              _
-            .'o'.
-           /  _  \        gecko v0.1.0
-       ,--/  ( )  \--,    Measure what happens when your API gets busy.
-      /  / \     / \  \
-     (__/   \   /   \__)
-             | |
-            /   \
-           /  _  \
-       ,--/  / \  \--,
-      /  /__/   \__\  \
-     (__/           \__)
-             | |
-             \ \
-              \ '._
-               '---'
+                          )/_
+                _.--..---"-,--c_
+           \L..'  .::.::.  ._O__)_        G E C K O  v0.1.0
+   ,-.     _.+  _  \..--( /               Measure what happens when your API gets busy.
+     `\.-''__.-' \ (     \_
+       `'''       `\__   /\
+                   ')
 ```
 
-Gecko is a lightweight, multithreaded C++20 command-line HTTP load-testing utility.
+**Gecko** is a lightweight, multithreaded C++20 command-line HTTP load-testing utility designed to measure latency distributions, throughput, status code breakdowns, and error rates against HTTP APIs.
 
-## Build
+---
 
-Requires CMake 3.20+ and a C++20 compiler. `CMakeLists.txt` uses a system `libcurl` if available, or fetches and builds `libcurl` automatically via CMake `FetchContent`.
+## Features
+
+- **HTTP `GET` & `POST` Support:** Send concurrent `GET` requests or `POST` requests with JSON payloads (`--body`) and custom headers (`--header`).
+- **Multithreaded Worker Pool:** Uses `std::thread`, lock-free `std::atomic` request claiming, and per-worker `libcurl` easy handles (`CURL*`) with RAII cleanup.
+- **High-Precision Latency Metrics:** Measures per-request latency with `std::chrono::steady_clock` and calculates Min, Avg, Max, P50 (Median), P95, and P99 using the deterministic nearest-rank percentile method.
+- **Visual Terminal Report:** Displays a multi-tone ANSI green gecko banner, visual latency distribution bars, throughput (`req/s`), and categorized failures (transport errors vs. HTTP `>= 400`).
+
+---
+
+## Build Instructions
+
+Requires **CMake 3.20+** and a **C++20 compiler** (MSVC, GCC, or Clang). If a system `libcurl` is not installed, CMake automatically fetches and builds a minimal HTTP-only `libcurl` via `FetchContent`.
 
 ```bash
 cmake -S . -B build
-cmake --build build
+cmake --build build --parallel
 ```
 
-Run unit tests:
+Run the automated test suite:
 
 ```bash
-ctest --test-dir build --output-on-failure
+ctest --test-dir build -C Debug --output-on-failure
 ```
+
+---
 
 ## Usage
 
 ```bash
+# Show help and options
 gecko --help
+
+# Show version
 gecko --version
+
+# Run 1,000 GET requests with 20 concurrent workers
 gecko run --url http://localhost:8000/api/users --requests 1000 --concurrency 20 --timeout 10
+
+# Run 200 POST requests with a JSON body and custom Authorization header
+gecko run \
+  --url http://localhost:8000/api/orders \
+  --method POST \
+  --body '{"item":"gecko","qty":1}' \
+  --header "Authorization: Bearer secret-token" \
+  --requests 200 \
+  --concurrency 10
 ```
 
-## Metrics Reported
+---
 
-- **Throughput:** Completed requests per second (`total_requests / total_duration`).
-- **Latency:** Min, Avg, Max, P50, P95, and P99 in milliseconds using the nearest-rank percentile method.
-- **Reliability:** Successful vs. failed requests (split into transport errors and HTTP `>= 400` responses) and error rate percentage.
+## Architecture
 
-## Responsible Testing
+```text
+CLI Parser (cli) ─▶ Config (config) ─▶ Load Test Controller (load_test)
+                                                │
+                                                ▼
+Reporter (reporter) ◀─ Metrics (metrics) ◀─ HTTP Client (http_client)
+                                                │
+                                                ▼
+                                         RequestResult (request_result)
+```
 
-Use Gecko **only** against systems you own or have explicit authorization to test. High request counts and concurrency consume local CPU, sockets, and target server resources.
+---
+
+## Responsible Load Testing
+
+Use Gecko **only** on applications, APIs, and servers that you own or have explicit written authorization to test. Load testing generates concentrated network and CPU load on both the client machine and target service.
