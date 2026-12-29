@@ -1,9 +1,14 @@
 #include "gecko/reporter.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <string>
+#include <vector>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -68,34 +73,179 @@ std::string make_bar(double value, double max_value, int width = 24) {
 
 } // namespace
 
+struct Rgb {
+    int r;
+    int g;
+    int b;
+    bool operator==(const Rgb& o) const = default;
+};
+
+constexpr int kW = 46;
+constexpr int kH = 24;
+
+constexpr Rgb kBody{111, 191, 92};
+constexpr Rgb kBelly{190, 226, 128};
+constexpr Rgb kSpot{255, 170, 52};
+constexpr Rgb kOutline{30, 98, 42};
+constexpr Rgb kIris{255, 204, 64};
+constexpr Rgb kPupil{18, 18, 18};
+constexpr Rgb kGlint{255, 255, 255};
+constexpr Rgb kPad{226, 244, 206};
+constexpr Rgb kTongue{235, 84, 96};
+
+bool in_ellipse(double x, double y, double cx, double cy, double rx, double ry) {
+    const double dx = (x - cx) / rx;
+    const double dy = (y - cy) / ry;
+    return dx * dx + dy * dy <= 1.0;
+}
+
+bool in_circle(double x, double y, double cx, double cy, double r) {
+    const double dx = x - cx;
+    const double dy = y - cy;
+    return dx * dx + dy * dy <= r * r;
+}
+
+bool in_segment(double x, double y, double x1, double y1, double x2, double y2, double r) {
+    const double dx = x2 - x1;
+    const double dy = y2 - y1;
+    const double len_sq = dx * dx + dy * dy;
+    const double t = std::clamp(((x - x1) * dx + (y - y1) * dy) / len_sq, 0.0, 1.0);
+    const double px = x - (x1 + t * dx);
+    const double py = y - (y1 + t * dy);
+    return px * px + py * py <= r * r;
+}
+
+enum class SolidKind { None, Head, Body };
+
+SolidKind solid_at(double x, double y) {
+    if (in_ellipse(x, y, 34.0, 9.5, 6.2, 5.4)) {
+        return SolidKind::Head;
+    }
+    if (in_ellipse(x, y, 21.0, 12.5, 11.5, 5.8)) {
+        return SolidKind::Body;
+    }
+    constexpr double kPi = 3.14159265358979323846;
+    for (int i = 0; i <= 40; ++i) {
+        const double t = static_cast<double>(i) / 40.0;
+        const double tx = 13.0 - 10.0 * t;
+        const double ty = 14.0 - 4.0 * std::sin(kPi * t) - 10.0 * t;
+        const double r = 2.2 - 1.5 * t;
+        if (in_circle(x, y, tx, ty, r)) {
+            return SolidKind::Body;
+        }
+    }
+    if (in_segment(x, y, 28.0, 16.0, 30.0, 21.0, 1.5)) {
+        return SolidKind::Body;
+    }
+    if (in_segment(x, y, 14.0, 16.0, 11.0, 21.0, 1.5)) {
+        return SolidKind::Body;
+    }
+    return SolidKind::None;
+}
+
+std::optional<Rgb> colour_at(double x, double y) {
+    if (in_circle(x, y, 36.6, 8.4, 1.1)) {
+        return kPupil;
+    }
+    if (in_circle(x, y, 35.0, 8.2, 2.3) && !in_circle(x, y, 36.6, 8.4, 1.1)) {
+        return kIris;
+    }
+    if (in_circle(x, y, 35.4, 7.4, 0.45)) {
+        return kGlint;
+    }
+    if (in_segment(x, y, 38.6, 13.0, 41.8, 13.0, 0.55)) {
+        return kTongue;
+    }
+    if (in_circle(x, y, 30.2, 21.2, 1.4) || in_circle(x, y, 9.4, 21.2, 1.4)) {
+        return kPad;
+    }
+    struct Spot { double x, y, r; };
+    constexpr std::array<Spot, 6> kSpots{{
+        {17.0, 9.0, 1.2}, {22.0, 7.8, 1.1}, {26.0, 10.5, 1.0},
+        {14.0, 12.2, 1.0}, {20.0, 14.5, 0.8}, {9.5, 9.8, 0.9}
+    }};
+    for (const auto& s : kSpots) {
+        if (in_circle(x, y, s.x, s.y, s.r)) {
+            return kSpot;
+        }
+    }
+    const SolidKind kind = solid_at(x, y);
+    if (kind == SolidKind::None) {
+        return std::nullopt;
+    }
+    if (kind == SolidKind::Body && in_ellipse(x, y, 21.0, 16.3, 9.5, 1.7)) {
+        return kBelly;
+    }
+    return kBody;
+}
+
+std::string paint_cell(const std::optional<Rgb>& top, const std::optional<Rgb>& bottom, bool use_color) {
+    if (!use_color) {
+        return (top.has_value() || bottom.has_value()) ? "#" : " ";
+    }
+    if (!top.has_value() && !bottom.has_value()) {
+        return " ";
+    }
+    if (!top.has_value()) {
+        return "\033[38;2;" + std::to_string(bottom->r) + ";" + std::to_string(bottom->g) + ";" +
+               std::to_string(bottom->b) + "m\xE2\x96\x84\033[0m";
+    }
+    if (!bottom.has_value()) {
+        return "\033[38;2;" + std::to_string(top->r) + ";" + std::to_string(top->g) + ";" +
+               std::to_string(top->b) + "m\xE2\x96\x80\033[0m";
+    }
+    return "\033[38;2;" + std::to_string(top->r) + ";" + std::to_string(top->g) + ";" +
+           std::to_string(top->b) + "m\033[48;2;" + std::to_string(bottom->r) + ";" +
+           std::to_string(bottom->g) + ";" + std::to_string(bottom->b) + "m\xE2\x96\x80\033[0m";
+}
+
 void print_banner() {
 #ifdef _WIN32
     ConsoleColorGuard console;
-    console.set(FOREGROUND_GREEN | FOREGROUND_INTENSITY);
 #endif
+    const bool use_color = (std::getenv("NO_COLOR") == nullptr);
 
-    const char* dark_green   = "\033[32m";
-    const char* bright_green = "\033[92m";
-    const char* bold_green   = "\033[1;92m";
-    const char* yellow_eye   = "\033[1;93m";
-    const char* white_sub    = "\033[97m";
-    const char* reset        = "\033[0m";
+    std::vector<std::vector<std::optional<Rgb>>> grid(
+        kH, std::vector<std::optional<Rgb>>(kW, std::nullopt));
+    for (int y = 0; y < kH; ++y) {
+        for (int x = 0; x < kW; ++x) {
+            grid[y][x] = colour_at(static_cast<double>(x), static_cast<double>(y));
+        }
+    }
 
-    std::cout << '\n'
-              << bold_green   << "                          )/_\n"
-              << bright_green << "                _.--..---\"-,--c_\n"
-              << bright_green << "           \\L..'  " << bold_green << ".::.::." << bright_green << "  ._"
-              << yellow_eye   << "O" << bright_green << "__)_"
-              << "        " << bold_green << "G E C K O   v0.1.0\n"
-              << bright_green << "   ,-.     _.+  _  \\..--( /"
-              << "               " << white_sub << "Measure what happens when your API gets busy.\n"
-              << dark_green   << "     `\\.-''__.-' \\ (     \\_\n"
-              << dark_green   << "       `'''       `\\__   /\\\n"
-              << dark_green   << "                   ')" << reset << "\n\n";
+    for (int y = 0; y < kH; ++y) {
+        for (int x = 0; x < kW; ++x) {
+            if (!grid[y][x].has_value() || solid_at(x, y) == SolidKind::None) {
+                continue;
+            }
+            constexpr std::array<std::pair<int, int>, 4> kDirs{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+            for (const auto& [dx, dy] : kDirs) {
+                const int nx = x + dx;
+                const int ny = y + dy;
+                if (nx < 0 || nx >= kW || ny < 0 || ny >= kH || !grid[ny][nx].has_value()) {
+                    const Rgb c = *grid[y][x];
+                    if (c != kPupil && c != kIris && c != kGlint && c != kTongue) {
+                        grid[y][x] = kOutline;
+                    }
+                    break;
+                }
+            }
+        }
+    }
 
-#ifdef _WIN32
-    console.restore();
-#endif
+    std::cout << '\n';
+    for (int y = 0; y < kH; y += 2) {
+        for (int x = 0; x < kW; ++x) {
+            std::cout << paint_cell(grid[y][x], grid[y + 1][x], use_color);
+        }
+        if (y == 10) {
+            std::cout << "  \033[1;38;2;111;191;92mG E C K O   v0.1.0\033[0m";
+        } else if (y == 12) {
+            std::cout << "  \033[38;2;190;226;128mMeasure what happens when your API gets busy.\033[0m";
+        }
+        std::cout << '\n';
+    }
+    std::cout << '\n';
 }
 
 void print_report(const Config& config, const Metrics& metrics) {
