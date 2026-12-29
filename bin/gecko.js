@@ -9,7 +9,7 @@ async function run() {
   try {
     binaryPath = await ensureBinary();
   } catch (err) {
-    console.error(`[gecko-cli] ${err.message}`);
+    console.error(`[gecko-load] ${err.message}`);
     console.error(
       "Build locally with 'cmake -S . -B build && cmake --build build --config Release' or ensure the GitHub Release v0.1.0 is published."
     );
