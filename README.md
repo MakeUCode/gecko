@@ -4,19 +4,7 @@
 [![GitHub release](https://img.shields.io/github/v/release/MakeUCode/gecko?logo=github&color=2e7d32)](https://github.com/MakeUCode/gecko/releases/tag/v0.1.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-```text
-    ▄▄▄▄
-   ▀▀▀▀▀▀▀▄                    ▄▄▄▄▄▄▄
-       ▀▀▀▀▄      ▄▄▄▄▄▄▄    ▄▀▀▀▀▀▀▀▀▀▄
-         ▀▀▀▀▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄
-         ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       G E C K O   v0.1.0
-          ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄     Measure what happens when your API gets busy.
-          ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-           ▄▀▀▀   ▀▀▀▀▀▀▀   ▀▀▀
-         ▀▀▀▀▀              ▀▀▀▀
-         ▀▀▀▀                ▀▀▀
-```
+![Gecko CLI preview](docs/gecko-preview.png)
 
 **Gecko** is a lightweight, multithreaded C++20 command-line HTTP load-testing utility designed to measure latency distributions, throughput, status code breakdowns, and error rates against HTTP APIs.
 
