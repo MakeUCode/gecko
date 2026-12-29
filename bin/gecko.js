@@ -2,33 +2,26 @@
 "use strict";
 
 const { spawnSync } = require("child_process");
-const fs = require("fs");
-const path = require("path");
+const { ensureBinary } = require("../scripts/install_binary");
 
-const rootDir = path.resolve(__dirname, "..");
-const ext = process.platform === "win32" ? ".exe" : "";
+async function run() {
+  let binaryPath;
+  try {
+    binaryPath = await ensureBinary();
+  } catch (err) {
+    console.error(`[gecko-cli] ${err.message}`);
+    console.error(
+      "Build locally with 'cmake -S . -B build && cmake --build build --config Release' or ensure the GitHub Release v0.1.0 is published."
+    );
+    process.exit(1);
+  }
 
-const candidates = [
-  path.join(__dirname, "native", `gecko${ext}`),
-  path.join(rootDir, "build", "Release", `gecko${ext}`),
-  path.join(rootDir, "build", "Debug", `gecko${ext}`),
-  path.join(rootDir, "build", `gecko${ext}`)
-];
-
-const binaryPath = candidates.find((p) => fs.existsSync(p));
-
-if (!binaryPath) {
-  console.error(
-    "Gecko binary not found. Run 'npm rebuild gecko-cli' or build from source with 'cmake -S . -B build && cmake --build build --config Release'."
-  );
-  process.exit(1);
+  const result = spawnSync(binaryPath, process.argv.slice(2), { stdio: "inherit" });
+  if (result.error) {
+    console.error(`Failed to launch gecko binary: ${result.error.message}`);
+    process.exit(1);
+  }
+  process.exit(result.status ?? 1);
 }
 
-const result = spawnSync(binaryPath, process.argv.slice(2), { stdio: "inherit" });
-
-if (result.error) {
-  console.error(`Failed to launch gecko binary: ${result.error.message}`);
-  process.exit(1);
-}
-
-process.exit(result.status ?? 1);
+run();

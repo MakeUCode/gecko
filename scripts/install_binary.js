@@ -12,16 +12,14 @@ const ext = process.platform === "win32" ? ".exe" : "";
 const nativeDir = path.join(rootDir, "bin", "native");
 const destBinary = path.join(nativeDir, `gecko${ext}`);
 
-// Skip download during local dev if a built binary already exists.
-const localBuilds = [
-  destBinary,
-  path.join(rootDir, "build", "Release", `gecko${ext}`),
-  path.join(rootDir, "build", "Debug", `gecko${ext}`),
-  path.join(rootDir, "build", `gecko${ext}`)
-];
-
-if (localBuilds.some((p) => fs.existsSync(p))) {
-  process.exit(0);
+function findExistingBinary() {
+  const candidates = [
+    destBinary,
+    path.join(rootDir, "build", "Release", `gecko${ext}`),
+    path.join(rootDir, "build", "Debug", `gecko${ext}`),
+    path.join(rootDir, "build", `gecko${ext}`)
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || null;
 }
 
 function getAssetName() {
@@ -61,45 +59,48 @@ function downloadFile(url, destPath, redirects = 0) {
   });
 }
 
-async function main() {
+async function ensureBinary() {
+  const existing = findExistingBinary();
+  if (existing) {
+    return existing;
+  }
+
   const asset = getAssetName();
   if (!asset) {
-    console.warn(
-      `[gecko-cli] No prebuilt binary for ${process.platform}/${process.arch}. Build from source using CMake.`
+    throw new Error(
+      `No prebuilt binary for ${process.platform}/${process.arch}. Build from source using CMake.`
     );
-    return;
   }
 
   fs.mkdirSync(nativeDir, { recursive: true });
   const archivePath = path.join(nativeDir, asset);
   const url = `https://github.com/MakeUCode/gecko/releases/download/v${pkg.version}/${asset}`;
 
-  try {
-    console.log(`[gecko-cli] Downloading ${asset} from v${pkg.version}...`);
-    await downloadFile(url, archivePath);
+  console.error(`[gecko-cli] Downloading ${asset} (v${pkg.version})...`);
+  await downloadFile(url, archivePath);
 
-    if (asset.endsWith(".zip")) {
-      execFileSync(
-        "powershell",
-        [
-          "-NoProfile",
-          "-Command",
-          `Expand-Archive -Path '${archivePath}' -DestinationPath '${nativeDir}' -Force`
-        ],
-        { stdio: "inherit" }
-      );
-    } else {
-      execFileSync("tar", ["-xzf", archivePath, "-C", nativeDir], { stdio: "inherit" });
-      if (fs.existsSync(destBinary)) {
-        fs.chmodSync(destBinary, 0o755);
-      }
+  if (asset.endsWith(".zip")) {
+    execFileSync(
+      "powershell",
+      [
+        "-NoProfile",
+        "-Command",
+        `Expand-Archive -Path '${archivePath}' -DestinationPath '${nativeDir}' -Force`
+      ],
+      { stdio: "inherit" }
+    );
+  } else {
+    execFileSync("tar", ["-xzf", archivePath, "-C", nativeDir], { stdio: "inherit" });
+    if (fs.existsSync(destBinary)) {
+      fs.chmodSync(destBinary, 0o755);
     }
-    fs.rmSync(archivePath, { force: true });
-    console.log("[gecko-cli] Installed gecko binary.");
-  } catch (err) {
-    console.warn(`[gecko-cli] Could not download prebuilt binary: ${err.message}`);
-    console.warn("[gecko-cli] If you are developing locally, build with CMake or publish the v" + pkg.version + " release first.");
   }
+  fs.rmSync(archivePath, { force: true });
+
+  if (!fs.existsSync(destBinary)) {
+    throw new Error(`Extracted archive did not contain ${destBinary}`);
+  }
+  return destBinary;
 }
 
-main();
+module.exports = { ensureBinary, findExistingBinary };
