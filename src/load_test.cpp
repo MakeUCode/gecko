@@ -1,10 +1,13 @@
 #include "gecko/load_test.hpp"
 #include "gecko/http_client.hpp"
+#include "gecko/reporter.hpp"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <iostream>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -53,13 +56,45 @@ LoadTestOutput run_load_test(const Config& config) {
     output.results.reserve(static_cast<std::size_t>(config.requests));
 
     std::atomic<int> next_request{0};
+    std::atomic<int> completed_requests{0};
+    std::atomic<int> error_requests{0};
+    std::atomic<bool> finished{false};
     std::mutex results_mutex;
+    std::mutex progress_mutex;
+    std::condition_variable progress_cv;
+
+    const bool show_progress = should_render_live_progress();
+    if (show_progress) {
+        prepare_live_terminal();
+    }
+    CursorHideGuard cursor_guard(show_progress);
 
     const int worker_count = std::min(config.concurrency, config.requests);
     std::vector<std::thread> workers;
     workers.reserve(static_cast<std::size_t>(worker_count));
 
     const auto test_start = std::chrono::steady_clock::now();
+
+    std::thread progress_thread;
+    if (show_progress) {
+        progress_thread = std::thread([&]() {
+            std::size_t tick = 0;
+            std::unique_lock<std::mutex> lock(progress_mutex);
+            while (!finished.load(std::memory_order_acquire)) {
+                const auto now = std::chrono::steady_clock::now();
+                const double elapsed = std::chrono::duration<double>(now - test_start).count();
+                const int done = completed_requests.load(std::memory_order_relaxed);
+                const int errs = error_requests.load(std::memory_order_relaxed);
+                std::cout << "\r\033[2K"
+                          << format_progress_line(done, config.requests, errs, elapsed, tick++, true)
+                          << std::flush;
+                progress_cv.wait_for(lock, std::chrono::milliseconds(80), [&]() {
+                    return finished.load(std::memory_order_acquire);
+                });
+            }
+            clear_progress_line();
+        });
+    }
 
     for (int w = 0; w < worker_count; ++w) {
         workers.emplace_back([&]() {
@@ -71,7 +106,12 @@ LoadTestOutput run_load_test(const Config& config) {
                 if (idx >= config.requests) {
                     break;
                 }
-                local_results.push_back(client.send(config));
+                const RequestResult res = client.send(config);
+                completed_requests.fetch_add(1, std::memory_order_relaxed);
+                if (!res.success || res.status_code >= 400) {
+                    error_requests.fetch_add(1, std::memory_order_relaxed);
+                }
+                local_results.push_back(res);
             }
 
             std::lock_guard<std::mutex> lock(results_mutex);
@@ -83,6 +123,15 @@ LoadTestOutput run_load_test(const Config& config) {
 
     for (auto& worker : workers) {
         worker.join();
+    }
+
+    if (show_progress) {
+        {
+            std::lock_guard<std::mutex> lock(progress_mutex);
+            finished.store(true, std::memory_order_release);
+        }
+        progress_cv.notify_all();
+        progress_thread.join();
     }
 
     const auto test_end = std::chrono::steady_clock::now();
