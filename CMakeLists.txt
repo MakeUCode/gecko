@@ -44,6 +44,8 @@ add_executable(gecko
 target_include_directories(gecko PRIVATE include)
 target_link_libraries(gecko PRIVATE CURL::libcurl)
 
+install(TARGETS gecko RUNTIME DESTINATION bin)
+
 enable_testing()
 add_executable(metrics_tests
     tests/metrics_tests.cpp
