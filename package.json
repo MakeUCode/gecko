@@ -1,5 +1,5 @@
 {
-  "name": "gecko-load",
+  "name": "gecko-mecko",
   "version": "0.1.0",
   "description": "Lightweight, multithreaded C++20 HTTP load-testing CLI. Measure what happens when your API gets busy.",
   "bin": {

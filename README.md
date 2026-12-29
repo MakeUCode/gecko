@@ -78,9 +78,9 @@ npm install -g .
 Or once `v0.1.0` is published on npm:
 
 ```bash
-npm install -g gecko-load
+npm install -g gecko-mecko
 # or run without installing globally:
-npx -p gecko-load gecko auto http://localhost:3000
+npx -p gecko-mecko gecko auto http://localhost:3000
 ```
 
 ---
