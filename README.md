@@ -1,17 +1,21 @@
 # Gecko
 
-[![npm version](https://img.shields.io/npm/v/gecko-mecko?color=4caf50&label=npm%20gecko-mecko)](https://www.npmjs.com/package/gecko-mecko)
-[![GitHub release](https://img.shields.io/github/v/release/MakeUCode/gecko?color=2e7d32)](https://github.com/MakeUCode/gecko/releases/tag/v0.1.0)
+[![npm version](https://img.shields.io/npm/v/gecko-mecko?logo=npm&logoColor=white&color=cb3837&label=gecko-mecko)](https://www.npmjs.com/package/gecko-mecko)
+[![GitHub release](https://img.shields.io/github/v/release/MakeUCode/gecko?logo=github&color=2e7d32)](https://github.com/MakeUCode/gecko/releases/tag/v0.1.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-```diff
-+                          )/_
-+                _.--..---"-,--c_
-+           \L..'  .::.::.  ._O__)_        G E C K O  v0.1.0
-+   ,-.     _.+  _  \..--( /               Measure what happens when your API gets busy.
-+     `\.-''__.-' \ (     \_
-+       `'''       `\__   /\
-+                   ')
+```text
+    ▄▄▄▄
+   ▀▀▀▀▀▀▀▄                    ▄▄▄▄▄▄▄
+       ▀▀▀▀▄      ▄▄▄▄▄▄▄    ▄▀▀▀▀▀▀▀▀▀▄
+         ▀▀▀▀▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄
+         ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀       G E C K O   v0.1.0
+          ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄     Measure what happens when your API gets busy.
+          ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+           ▄▀▀▀   ▀▀▀▀▀▀▀   ▀▀▀
+         ▀▀▀▀▀              ▀▀▀▀
+         ▀▀▀▀                ▀▀▀
 ```
 
 **Gecko** is a lightweight, multithreaded C++20 command-line HTTP load-testing utility designed to measure latency distributions, throughput, status code breakdowns, and error rates against HTTP APIs.
