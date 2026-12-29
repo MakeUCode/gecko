@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gecko/config.hpp"
 #include "gecko/request_result.hpp"
 
 #include <string>
@@ -29,6 +30,7 @@ public:
     HttpClient& operator=(HttpClient&& other) noexcept;
 
     RequestResult get(const std::string& url, int timeout_seconds) const;
+    RequestResult send(const Config& config) const;
 
 private:
     CURL* handle_ = nullptr;
