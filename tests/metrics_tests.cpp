@@ -151,6 +151,23 @@ void test_cli_parsing() {
         const auto res = run_cli({"gecko", "run", "--url", "http://localhost", "--method", "DELETE"});
         assert(res.action == gecko::CliAction::Error);
     }
+    {
+        const auto res = run_cli({"gecko", "auto"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.auto_mode == true);
+        assert(res.config.requests == 1000);
+        assert(res.config.concurrency == 20);
+        assert(res.config.timeout_seconds == 5);
+        assert(res.config.url.empty());
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "http://localhost:3000/api"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.auto_mode == true);
+        assert(res.config.url == "http://localhost:3000/api");
+        assert(res.config.requests == 1000);
+        assert(res.config.concurrency == 20);
+    }
 }
 
 } // namespace

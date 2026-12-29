@@ -65,15 +65,28 @@ CliResult parse_cli(int argc, char* argv[]) {
         return result;
     }
 
-    if (command != "run") {
+    if (command != "run" && command != "auto") {
         return make_error("Unknown command '" + std::string(command) +
                           "'. Run 'gecko --help' for usage.");
     }
 
     Config config;
-    bool method_explicitly_set = false;
+    if (command == "auto") {
+        config.auto_mode = true;
+        config.requests = 1000;
+        config.concurrency = 20;
+        config.timeout_seconds = 5;
+    }
 
-    for (int i = 2; i < argc; ++i) {
+    bool method_explicitly_set = false;
+    int start_index = 2;
+
+    if (config.auto_mode && argc > 2 && argv[2][0] != '-') {
+        config.url = argv[2];
+        start_index = 3;
+    }
+
+    for (int i = start_index; i < argc; ++i) {
         std::string_view flag(argv[i]);
 
         auto next_value = [&](std::string& out) -> bool {
@@ -131,7 +144,7 @@ CliResult parse_cli(int argc, char* argv[]) {
         }
     }
 
-    if (config.url.empty()) {
+    if (!config.auto_mode && config.url.empty()) {
         return make_error("Missing required --url option.");
     }
 
@@ -146,12 +159,16 @@ void print_help() {
     std::cout << "Usage:\n"
               << "  gecko --help\n"
               << "  gecko --version\n"
-              << "  gecko run --url <URL> [options]\n\n"
+              << "  gecko run --url <URL> [options]\n"
+              << "  gecko auto [URL] [options]\n\n"
+              << "Commands:\n"
+              << "  run                    Run a custom load test against --url\n"
+              << "  auto                   Auto-detect local server (or use URL), preflight, send 1000 requests @ 20 concurrency, and run PASS/FAIL check\n\n"
               << "Options:\n"
-              << "  -u, --url <URL>            Target URL to test (required)\n"
-              << "  -n, --requests <N>         Total number of requests (default: 1)\n"
-              << "  -c, --concurrency <N>      Max concurrent requests in flight (default: 1)\n"
-              << "  -t, --timeout <SECONDS>    Request timeout in seconds (default: 10)\n"
+              << "  -u, --url <URL>            Target URL to test (required for 'run')\n"
+              << "  -n, --requests <N>         Total number of requests (default: 1, or 1000 for 'auto')\n"
+              << "  -c, --concurrency <N>      Max concurrent requests in flight (default: 1, or 20 for 'auto')\n"
+              << "  -t, --timeout <SECONDS>    Request timeout in seconds (default: 10, or 5 for 'auto')\n"
               << "  -X, --method <GET|POST>    HTTP method (default: GET, or POST if --body set)\n"
               << "  -d, --body <DATA>          HTTP request body payload (e.g. JSON)\n"
               << "  -H, --header <Key:Value>   Custom HTTP header (may be specified multiple times)\n";

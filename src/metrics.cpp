@@ -46,6 +46,9 @@ Metrics calculate_metrics(const std::vector<RequestResult>& results,
         if (!r.success) {
             ++metrics.transport_errors;
             ++metrics.failed_requests;
+            if (metrics.sample_error.empty() && !r.error_message.empty()) {
+                metrics.sample_error = r.error_message;
+            }
         } else {
             ++metrics.status_counts[r.status_code];
             if (r.status_code >= 400) {

@@ -278,7 +278,12 @@ void print_report(const Config& config, const Metrics& metrics) {
               << "  Failed:          " << err_color << metrics.failed_requests << reset
               << " (transport: " << metrics.transport_errors
               << ", HTTP >=400: " << metrics.http_errors << ")\n"
-              << "  Error Rate:      " << err_color << metrics.error_rate_percent << " %" << reset << "\n\n";
+              << "  Error Rate:      " << err_color << metrics.error_rate_percent << " %" << reset << "\n";
+
+    if (metrics.transport_errors > 0 && !metrics.sample_error.empty()) {
+        std::cout << "  Sample Error:    " << red << metrics.sample_error << reset << "\n";
+    }
+    std::cout << "\n";
 
     const double max_lat = metrics.max_latency_ms;
     std::cout << bold << "=== Latency Distribution (ms) ===" << reset << '\n'
@@ -299,6 +304,26 @@ void print_report(const Config& config, const Metrics& metrics) {
         }
         std::cout << '\n';
     }
+}
+
+bool print_auto_verdict(const Metrics& metrics) {
+#ifdef _WIN32
+    ConsoleColorGuard console;
+#endif
+    const bool zero_errors = (metrics.failed_requests == 0);
+    const bool fast_p95 = (metrics.p95_latency_ms <= 1000.0);
+    const bool passed = zero_errors && fast_p95;
+
+    const char* green = "\033[92m";
+    const char* red   = "\033[91m";
+    const char* bold  = "\033[1m";
+    const char* reset = "\033[0m";
+
+    std::cout << bold << "=== Gecko Auto Check ===" << reset << '\n';
+    std::cout << "  Error Rate == 0%:  " << (zero_errors ? green : red) << (zero_errors ? "PASS" : "FAIL") << reset << '\n';
+    std::cout << "  P95 <= 1000 ms:    " << (fast_p95 ? green : red) << (fast_p95 ? "PASS" : "FAIL") << reset << '\n';
+    std::cout << "  Overall Verdict:   " << (passed ? green : red) << (passed ? "[PASS]" : "[FAIL]") << reset << "\n\n";
+    return passed;
 }
 
 } // namespace gecko
