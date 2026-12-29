@@ -76,7 +76,7 @@ async function ensureBinary() {
   const archivePath = path.join(nativeDir, asset);
   const url = `https://github.com/MakeUCode/gecko/releases/download/v${pkg.version}/${asset}`;
 
-  console.error(`[gecko-load] Downloading ${asset} (v${pkg.version})...`);
+  console.error(`[gecko-mecko] Downloading ${asset} (v${pkg.version})...`);
   await downloadFile(url, archivePath);
 
   if (asset.endsWith(".zip")) {
