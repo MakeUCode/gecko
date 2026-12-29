@@ -1,5 +1,9 @@
 # Gecko
 
+[![npm version](https://img.shields.io/npm/v/gecko-mecko?color=4caf50&label=npm%20gecko-mecko)](https://www.npmjs.com/package/gecko-mecko)
+[![GitHub release](https://img.shields.io/github/v/release/MakeUCode/gecko?color=2e7d32)](https://github.com/MakeUCode/gecko/releases/tag/v0.1.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 ```diff
 +                          )/_
 +                _.--..---"-,--c_
