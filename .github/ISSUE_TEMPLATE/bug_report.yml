@@ -1,0 +1,26 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Gecko
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug.
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command run
+      placeholder: gecko run -u http://127.0.0.1:3000 -n 1000 -c 20
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, compiler/install method (npm gecko-mecko, binary release, or CMake build), and Gecko version (`gecko --version`).
+    validations:
+      required: true

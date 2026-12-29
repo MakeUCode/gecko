@@ -1,0 +1,19 @@
+name: Feature Request
+description: Suggest a focused improvement or new capability for Gecko
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What workflow problem does this solve for developers?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed CLI / Behavior
+      description: Example command or output format.
+    validations:
+      required: true
