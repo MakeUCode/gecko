@@ -34,7 +34,8 @@ int main(int argc, char* argv[]) {
                             std::cerr << "Error: No running local server found. Start your server (e.g. npm run dev) or pass a URL: gecko auto http://localhost:3000\n";
                             return 1;
                         }
-                        cfg.url = *found;
+                        // The detected base URL ends in '/', and auto_path starts with '/'.
+                        cfg.url = *found + cfg.auto_path.substr(1);
                         std::cout << "Detected server at " << cfg.url << '\n';
                     }
 
@@ -42,6 +43,21 @@ int main(int argc, char* argv[]) {
                     if (!pre.success) {
                         std::cerr << "Preflight check failed for " << cfg.url << ": "
                                   << pre.error_message << '\n';
+                        if (pre.error_kind == gecko::RequestErrorKind::Timeout) {
+                            std::cerr << "Hint: the request timed out; check that the server responds and consider a longer --timeout.\n";
+                        } else if (pre.error_kind == gecko::RequestErrorKind::Connection) {
+                            std::cerr << "Hint: could not connect; check that the server is running and listening on the requested host and port.\n";
+                        }
+                        if ((pre.error_kind == gecko::RequestErrorKind::Timeout ||
+                             pre.error_kind == gecko::RequestErrorKind::Connection) &&
+                            (cfg.url.starts_with("http://localhost:") ||
+                             cfg.url.starts_with("http://localhost/") ||
+                             cfg.url == "http://localhost" ||
+                             cfg.url.starts_with("https://localhost:") ||
+                             cfg.url.starts_with("https://localhost/") ||
+                             cfg.url == "https://localhost")) {
+                            std::cerr << "Hint: if the local server only listens on IPv4, try 127.0.0.1 rather than localhost.\n";
+                        }
                         return 1;
                     }
                 }

@@ -144,6 +144,13 @@ CliResult parse_cli(int argc, char* argv[]) {
         }
     }
 
+    if (config.auto_mode && config.url.starts_with('/')) {
+        if (config.url.starts_with("//")) {
+            return make_error("Auto-detection requires a path starting with a single '/', such as /api/health.");
+        }
+        config.auto_path = config.url;
+        config.url.clear();
+    }
     if (!config.auto_mode && config.url.empty()) {
         return make_error("Missing required --url option.");
     }
@@ -160,10 +167,10 @@ void print_help() {
               << "  gecko --help\n"
               << "  gecko --version\n"
               << "  gecko run --url <URL> [options]\n"
-              << "  gecko auto [URL] [options]\n\n"
+              << "  gecko auto [URL|/path] [options]\n\n"
               << "Commands:\n"
               << "  run                    Run a custom load test against --url\n"
-              << "  auto                   Auto-detect local server (or use URL), preflight, send 1000 requests @ 20 concurrency, and run PASS/FAIL check\n\n"
+              << "  auto                   Auto-detect local server (optionally with /path), or use URL; preflight, send 1000 requests @ 20 concurrency, and run PASS/FAIL check\n\n"
               << "Options:\n"
               << "  -u, --url <URL>            Target URL to test (required for 'run')\n"
               << "  -n, --requests <N>         Total number of requests (default: 1, or 1000 for 'auto')\n"

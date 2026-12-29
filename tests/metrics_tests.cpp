@@ -162,6 +162,35 @@ void test_cli_parsing() {
         assert(res.config.url.empty());
     }
     {
+        const auto res = run_cli({"gecko", "auto", "/api/health?ready=yes"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.url.empty());
+        assert(res.config.auto_path == "/api/health?ready=yes");
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "/"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.url.empty());
+        assert(res.config.auto_path == "/");
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "/api/health", "--url",
+                                  "http://localhost:8000/other"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.url == "http://localhost:8000/other");
+        assert(res.config.auto_path == "/");
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "//example.org"});
+        assert(res.action == gecko::CliAction::Error);
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "/api/health", "--requests", "2"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.requests == 2);
+        assert(res.config.auto_path == "/api/health");
+    }
+    {
         const auto res = run_cli({"gecko", "auto", "http://localhost:3000/api"});
         assert(res.action == gecko::CliAction::Run);
         assert(res.config.auto_mode == true);
