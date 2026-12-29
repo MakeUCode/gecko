@@ -1,13 +1,13 @@
 # Gecko
 
-```text
-                          )/_
-                _.--..---"-,--c_
-           \L..'  .::.::.  ._O__)_        G E C K O  v0.1.0
-   ,-.     _.+  _  \..--( /               Measure what happens when your API gets busy.
-     `\.-''__.-' \ (     \_
-       `'''       `\__   /\
-                   ')
+```diff
++                          )/_
++                _.--..---"-,--c_
++           \L..'  .::.::.  ._O__)_        G E C K O  v0.1.0
++   ,-.     _.+  _  \..--( /               Measure what happens when your API gets busy.
++     `\.-''__.-' \ (     \_
++       `'''       `\__   /\
++                   ')
 ```
 
 **Gecko** is a lightweight, multithreaded C++20 command-line HTTP load-testing utility designed to measure latency distributions, throughput, status code breakdowns, and error rates against HTTP APIs.
