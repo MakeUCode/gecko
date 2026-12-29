@@ -16,18 +16,44 @@ namespace gecko {
 
 namespace {
 
-void enable_ansi_colors() {
 #ifdef _WIN32
+struct ConsoleColorGuard {
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
-    if (out != INVALID_HANDLE_VALUE) {
-        DWORD mode = 0;
-        if (GetConsoleMode(out, &mode)) {
-            SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+    WORD original_attrs = 0;
+    bool valid = false;
+
+    ConsoleColorGuard() {
+        if (out != INVALID_HANDLE_VALUE && out != nullptr) {
+            DWORD mode = 0;
+            if (GetConsoleMode(out, &mode)) {
+                SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+            }
+            CONSOLE_SCREEN_BUFFER_INFO info{};
+            if (GetConsoleScreenBufferInfo(out, &info)) {
+                original_attrs = info.wAttributes;
+                valid = true;
+            }
+        }
+        SetConsoleOutputCP(CP_UTF8);
+    }
+
+    void set(WORD attrs) const {
+        if (valid) {
+            SetConsoleTextAttribute(out, attrs);
         }
     }
-    SetConsoleOutputCP(CP_UTF8);
+
+    void restore() const {
+        if (valid) {
+            SetConsoleTextAttribute(out, original_attrs);
+        }
+    }
+
+    ~ConsoleColorGuard() {
+        restore();
+    }
+};
 #endif
-}
 
 std::string make_bar(double value, double max_value, int width = 24) {
     if (max_value <= 0.0 || value <= 0.0) {
@@ -35,43 +61,53 @@ std::string make_bar(double value, double max_value, int width = 24) {
     }
     int filled = static_cast<int>((value / max_value) * static_cast<double>(width) + 0.5);
     filled = std::clamp(filled, 1, width);
-    return "\033[38;5;46m" + std::string(static_cast<std::size_t>(filled), '#') +
-           "\033[38;5;240m" + std::string(static_cast<std::size_t>(width - filled), '.') +
+    return "\033[92m" + std::string(static_cast<std::size_t>(filled), '#') +
+           "\033[90m" + std::string(static_cast<std::size_t>(width - filled), '.') +
            "\033[0m";
 }
 
 } // namespace
 
 void print_banner() {
-    enable_ansi_colors();
+#ifdef _WIN32
+    ConsoleColorGuard console;
+    console.set(FOREGROUND_GREEN | FOREGROUND_INTENSITY);
+#endif
 
-    const char* claw   = "\033[38;5;34m";
-    const char* body   = "\033[38;5;46m";
-    const char* scale  = "\033[38;5;118m";
-    const char* eye    = "\033[1;93m";
-    const char* title  = "\033[1;38;5;46m";
-    const char* sub    = "\033[38;5;250m";
-    const char* reset  = "\033[0m";
+    const char* dark_green   = "\033[32m";
+    const char* bright_green = "\033[92m";
+    const char* bold_green   = "\033[1;92m";
+    const char* yellow_eye   = "\033[1;93m";
+    const char* white_sub    = "\033[97m";
+    const char* reset        = "\033[0m";
 
     std::cout << '\n'
-              << "                          " << claw << ")/_" << reset << '\n'
-              << "                " << body << "_.--..---\"-," << claw << "--c_" << reset << '\n'
-              << "           " << claw << "\\L..'" << scale << "  .::.::.  " << body << "._" << eye << "O" << body << "__)_" << reset
-              << "        " << title << "G E C K O" << reset << "  " << sub << "v0.1.0" << reset << '\n'
-              << "   " << body << ",-.     _.+  _  \\..--(" << claw << " /" << reset
-              << "               " << sub << "Measure what happens when your API gets busy." << reset << '\n'
-              << "     " << body << "`\\.-''__.-' \\ (" << claw << "     \\_" << reset << '\n'
-              << "       " << body << "`'''       " << claw << "`\\__   /\\" << reset << '\n'
-              << "                   " << claw << "')" << reset << "\n\n";
+              << bold_green   << "                          )/_\n"
+              << bright_green << "                _.--..---\"-,--c_\n"
+              << bright_green << "           \\L..'  " << bold_green << ".::.::." << bright_green << "  ._"
+              << yellow_eye   << "O" << bright_green << "__)_"
+              << "        " << bold_green << "G E C K O   v0.1.0\n"
+              << bright_green << "   ,-.     _.+  _  \\..--( /"
+              << "               " << white_sub << "Measure what happens when your API gets busy.\n"
+              << dark_green   << "     `\\.-''__.-' \\ (     \\_\n"
+              << dark_green   << "       `'''       `\\__   /\\\n"
+              << dark_green   << "                   ')" << reset << "\n\n";
+
+#ifdef _WIN32
+    console.restore();
+#endif
 }
 
 void print_report(const Config& config, const Metrics& metrics) {
+#ifdef _WIN32
+    ConsoleColorGuard console;
+#endif
     print_banner();
 
-    const char* green  = "\033[38;5;46m";
-    const char* yellow = "\033[38;5;220m";
-    const char* red    = "\033[38;5;196m";
-    const char* cyan   = "\033[38;5;81m";
+    const char* green  = "\033[92m";
+    const char* yellow = "\033[93m";
+    const char* red    = "\033[91m";
+    const char* cyan   = "\033[96m";
     const char* bold   = "\033[1m";
     const char* reset  = "\033[0m";
 
