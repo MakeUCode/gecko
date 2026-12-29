@@ -68,15 +68,18 @@ struct ConsoleColorGuard {
 };
 #endif
 
-std::string make_bar(double value, double max_value, int width = 24) {
+std::string make_bar(double value, double max_value, bool use_color, int width = 24) {
     if (max_value <= 0.0 || value <= 0.0) {
         return std::string(static_cast<std::size_t>(width), '.');
     }
     int filled = static_cast<int>((value / max_value) * static_cast<double>(width) + 0.5);
     filled = std::clamp(filled, 1, width);
-    return "\033[92m" + std::string(static_cast<std::size_t>(filled), '#') +
-           "\033[90m" + std::string(static_cast<std::size_t>(width - filled), '.') +
-           "\033[0m";
+    const std::string solid(static_cast<std::size_t>(filled), '#');
+    const std::string empty(static_cast<std::size_t>(width - filled), '.');
+    if (!use_color) {
+        return solid + empty;
+    }
+    return "\033[92m" + solid + "\033[90m" + empty + "\033[0m";
 }
 
 } // namespace
@@ -208,10 +211,13 @@ std::string paint_cell(const std::optional<Rgb>& top, const std::optional<Rgb>& 
 }
 
 void print_banner() {
+    const bool use_color = should_render_live_progress();
 #ifdef _WIN32
-    ConsoleColorGuard console;
+    std::optional<ConsoleColorGuard> console;
+    if (use_color) {
+        console.emplace();
+    }
 #endif
-    const bool use_color = (std::getenv("NO_COLOR") == nullptr);
 
     std::vector<std::vector<std::optional<Rgb>>> grid(
         kH, std::vector<std::optional<Rgb>>(kW, std::nullopt));
@@ -247,9 +253,11 @@ void print_banner() {
             std::cout << paint_cell(grid[y][x], grid[y + 1][x], use_color);
         }
         if (y == 10) {
-            std::cout << "  \033[1;38;2;111;191;92mG E C K O   v0.1.0\033[0m";
+            std::cout << "  " << (use_color ? "\033[1;38;2;111;191;92m" : "")
+                      << "G E C K O   v0.1.0" << (use_color ? "\033[0m" : "");
         } else if (y == 12) {
-            std::cout << "  \033[38;2;190;226;128mMeasure what happens when your API gets busy.\033[0m";
+            std::cout << "  " << (use_color ? "\033[38;2;190;226;128m" : "")
+                      << "Measure what happens when your API gets busy." << (use_color ? "\033[0m" : "");
         }
         std::cout << '\n';
     }
@@ -366,17 +374,21 @@ void clear_progress_line() {
 }
 
 void print_report(const Config& config, const Metrics& metrics) {
+    const bool use_color = should_render_live_progress();
 #ifdef _WIN32
-    ConsoleColorGuard console;
+    std::optional<ConsoleColorGuard> console;
+    if (use_color) {
+        console.emplace();
+    }
 #endif
     print_banner();
 
-    const char* green  = "\033[92m";
-    const char* yellow = "\033[93m";
-    const char* red    = "\033[91m";
-    const char* cyan   = "\033[96m";
-    const char* bold   = "\033[1m";
-    const char* reset  = "\033[0m";
+    const char* green  = use_color ? "\033[92m" : "";
+    const char* yellow = use_color ? "\033[93m" : "";
+    const char* red    = use_color ? "\033[91m" : "";
+    const char* cyan   = use_color ? "\033[96m" : "";
+    const char* bold   = use_color ? "\033[1m" : "";
+    const char* reset  = use_color ? "\033[0m" : "";
 
     std::cout << std::fixed << std::setprecision(2);
     std::cout << bold << "=== Load Test Configuration ===" << reset << '\n'
@@ -404,12 +416,12 @@ void print_report(const Config& config, const Metrics& metrics) {
 
     const double max_lat = metrics.max_latency_ms;
     std::cout << bold << "=== Latency Distribution (ms) ===" << reset << '\n'
-              << "  Min:          " << std::setw(8) << metrics.min_latency_ms << " ms  [" << make_bar(metrics.min_latency_ms, max_lat) << "]\n"
-              << "  Avg:          " << std::setw(8) << metrics.avg_latency_ms << " ms  [" << make_bar(metrics.avg_latency_ms, max_lat) << "]\n"
-              << "  P50 (Median): " << std::setw(8) << metrics.p50_latency_ms << " ms  [" << make_bar(metrics.p50_latency_ms, max_lat) << "]\n"
-              << "  P95:          " << std::setw(8) << metrics.p95_latency_ms << " ms  [" << make_bar(metrics.p95_latency_ms, max_lat) << "]\n"
-              << "  P99:          " << std::setw(8) << metrics.p99_latency_ms << " ms  [" << make_bar(metrics.p99_latency_ms, max_lat) << "]\n"
-              << "  Max:          " << std::setw(8) << metrics.max_latency_ms << " ms  [" << make_bar(metrics.max_latency_ms, max_lat) << "]\n\n";
+              << "  Min:          " << std::setw(8) << metrics.min_latency_ms << " ms  [" << make_bar(metrics.min_latency_ms, max_lat, use_color) << "]\n"
+              << "  Avg:          " << std::setw(8) << metrics.avg_latency_ms << " ms  [" << make_bar(metrics.avg_latency_ms, max_lat, use_color) << "]\n"
+              << "  P50 (Median): " << std::setw(8) << metrics.p50_latency_ms << " ms  [" << make_bar(metrics.p50_latency_ms, max_lat, use_color) << "]\n"
+              << "  P95:          " << std::setw(8) << metrics.p95_latency_ms << " ms  [" << make_bar(metrics.p95_latency_ms, max_lat, use_color) << "]\n"
+              << "  P99:          " << std::setw(8) << metrics.p99_latency_ms << " ms  [" << make_bar(metrics.p99_latency_ms, max_lat, use_color) << "]\n"
+              << "  Max:          " << std::setw(8) << metrics.max_latency_ms << " ms  [" << make_bar(metrics.max_latency_ms, max_lat, use_color) << "]\n\n";
 
     if (!metrics.status_counts.empty()) {
         std::cout << bold << "=== HTTP Status Codes ===" << reset << '\n';
@@ -424,17 +436,21 @@ void print_report(const Config& config, const Metrics& metrics) {
 }
 
 bool print_auto_verdict(const Metrics& metrics) {
+    const bool use_color = should_render_live_progress();
 #ifdef _WIN32
-    ConsoleColorGuard console;
+    std::optional<ConsoleColorGuard> console;
+    if (use_color) {
+        console.emplace();
+    }
 #endif
     const bool zero_errors = (metrics.failed_requests == 0);
     const bool fast_p95 = (metrics.p95_latency_ms <= 1000.0);
     const bool passed = zero_errors && fast_p95;
 
-    const char* green = "\033[92m";
-    const char* red   = "\033[91m";
-    const char* bold  = "\033[1m";
-    const char* reset = "\033[0m";
+    const char* green = use_color ? "\033[92m" : "";
+    const char* red   = use_color ? "\033[91m" : "";
+    const char* bold  = use_color ? "\033[1m" : "";
+    const char* reset = use_color ? "\033[0m" : "";
 
     std::cout << bold << "=== Gecko Auto Check ===" << reset << '\n';
     std::cout << "  Error Rate == 0%:  " << (zero_errors ? green : red) << (zero_errors ? "PASS" : "FAIL") << reset << '\n';
