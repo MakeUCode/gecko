@@ -1,5 +1,6 @@
 #include "gecko/cli.hpp"
 #include "gecko/metrics.hpp"
+#include "gecko/reporter.hpp"
 
 #include <cassert>
 #include <chrono>
@@ -170,6 +171,26 @@ void test_cli_parsing() {
     }
 }
 
+void test_progress_line_formatting() {
+    {
+        const std::string plain = gecko::format_progress_line(500, 1000, 2, 2.5, 0, false);
+        assert(plain.find("50.0%") != std::string::npos);
+        assert(plain.find("500/1000 req") != std::string::npos);
+        assert(plain.find("200.0 req/s") != std::string::npos);
+        assert(plain.find("2 err") != std::string::npos);
+        assert(plain.find("eta 2.5s") != std::string::npos);
+        assert(plain.find("\033[") == std::string::npos);
+    }
+    {
+        const std::string done = gecko::format_progress_line(1000, 1000, 0, 5.0, 3, true);
+        assert(done.find("100.0%") != std::string::npos);
+        assert(done.find("1000/1000 req") != std::string::npos);
+        assert(done.find("0 err") != std::string::npos);
+        assert(done.find("eta") == std::string::npos);
+        assert(done.find("\033[") != std::string::npos);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -178,6 +199,7 @@ int main() {
     test_percentiles_nearest_rank();
     test_mixed_errors_and_status_codes();
     test_cli_parsing();
+    test_progress_line_formatting();
 
     std::cout << "All metrics and CLI tests passed.\n";
     return 0;

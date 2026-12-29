@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -14,7 +16,13 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <io.h>
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 namespace gecko {
@@ -246,6 +254,115 @@ void print_banner() {
         std::cout << '\n';
     }
     std::cout << '\n';
+}
+
+CursorHideGuard::CursorHideGuard(bool enabled) : enabled_(enabled) {
+    if (enabled_) {
+        std::cout << "\033[?25l" << std::flush;
+    }
+}
+
+CursorHideGuard::~CursorHideGuard() {
+    if (enabled_) {
+        std::cout << "\033[?25h" << std::flush;
+    }
+}
+
+bool should_render_live_progress() {
+    if (std::getenv("NO_COLOR") != nullptr) {
+        return false;
+    }
+#ifdef _WIN32
+    return _isatty(_fileno(stdout)) != 0;
+#else
+    return isatty(STDOUT_FILENO) != 0;
+#endif
+}
+
+void prepare_live_terminal() {
+#ifdef _WIN32
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (out != INVALID_HANDLE_VALUE && out != nullptr) {
+        DWORD mode = 0;
+        if (GetConsoleMode(out, &mode)) {
+            SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+        }
+    }
+    SetConsoleOutputCP(CP_UTF8);
+#endif
+}
+
+std::string format_progress_line(int completed,
+                                 int total,
+                                 int errors,
+                                 double elapsed_sec,
+                                 std::size_t tick,
+                                 bool use_color) {
+    constexpr std::array<const char*, 10> kSpinner{{
+        "\xE2\xA0\x8B", "\xE2\xA0\x99", "\xE2\xA0\xB9", "\xE2\xA0\xB8", "\xE2\xA0\xBC",
+        "\xE2\xA0\xB4", "\xE2\xA0\xA6", "\xE2\xA0\xA7", "\xE2\xA0\x87", "\xE2\xA0\x8F"
+    }};
+
+    const int safe_total = std::max(1, total);
+    const int clamped_completed = std::clamp(completed, 0, safe_total);
+    const double ratio = static_cast<double>(clamped_completed) / static_cast<double>(safe_total);
+    const double pct = ratio * 100.0;
+    const double rps = (elapsed_sec > 0.0) ? (static_cast<double>(clamped_completed) / elapsed_sec) : 0.0;
+
+    constexpr int kBarWidth = 24;
+    const int filled = std::clamp(static_cast<int>(std::round(ratio * kBarWidth)), 0, kBarWidth);
+
+    std::ostringstream oss;
+    oss << std::fixed << std::setprecision(1);
+
+    if (use_color) {
+        oss << "\033[38;2;111;191;92m" << kSpinner[tick % kSpinner.size()] << "\033[0m ";
+        oss << "\033[38;5;242m[\033[0m";
+        for (int i = 0; i < kBarWidth; ++i) {
+            if (i < filled) {
+                const int g = 191 + (i * 55) / std::max(1, kBarWidth - 1);
+                const int r = 111 - (i * 50) / std::max(1, kBarWidth - 1);
+                oss << "\033[38;2;" << r << ";" << g << ";92m\xE2\x96\x88";
+            } else {
+                oss << "\033[38;5;239m\xE2\x96\x91";
+            }
+        }
+        oss << "\033[0m\033[38;5;242m]\033[0m ";
+        oss << "\033[1;38;2;190;226;128m" << std::setw(5) << pct << "%\033[0m ";
+        oss << clamped_completed << "/" << safe_total << " req ";
+        oss << "\033[38;5;240m\xE2\x94\x82\033[0m ";
+        oss << "\033[38;2;111;191;92m" << rps << " req/s\033[0m ";
+        oss << "\033[38;5;240m\xE2\x94\x82\033[0m ";
+        if (errors == 0) {
+            oss << "\033[38;2;111;191;92m0 err\033[0m";
+        } else {
+            oss << "\033[91m" << errors << " err\033[0m";
+        }
+        oss << " \033[38;5;240m\xE2\x94\x82\033[0m \033[38;5;246m" << elapsed_sec << "s";
+        if (clamped_completed > 0 && clamped_completed < safe_total && rps > 0.0) {
+            const double eta = static_cast<double>(safe_total - clamped_completed) / rps;
+            oss << " (eta " << eta << "s)";
+        }
+        oss << "\033[0m";
+    } else {
+        oss << "[" << std::string(static_cast<std::size_t>(filled), '#')
+            << std::string(static_cast<std::size_t>(kBarWidth - filled), '.') << "] "
+            << std::setw(5) << pct << "% "
+            << clamped_completed << "/" << safe_total << " req | "
+            << rps << " req/s | "
+            << errors << " err | "
+            << elapsed_sec << "s";
+        if (clamped_completed > 0 && clamped_completed < safe_total && rps > 0.0) {
+            const double eta = static_cast<double>(safe_total - clamped_completed) / rps;
+            oss << " (eta " << eta << "s)";
+        }
+    }
+
+    return oss.str();
+}
+
+void clear_progress_line() {
+    std::cout << "\r\033[2K" << std::flush;
 }
 
 void print_report(const Config& config, const Metrics& metrics) {
