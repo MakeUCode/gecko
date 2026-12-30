@@ -200,6 +200,20 @@ void test_cli_parsing() {
     }
 }
 
+void test_auto_url_joining() {
+    const std::string base = "http://localhost:3000";
+    assert(gecko::join_auto_url(base, "/api/health") == base + "/api/health");
+    assert(gecko::join_auto_url(base + "/", "/api/health") == base + "/api/health");
+    assert(gecko::join_auto_url(base, "api/health") == base + "/api/health");
+    assert(gecko::join_auto_url(base + "/", "api/health") == base + "/api/health");
+    assert(gecko::join_auto_url(base, "") == base + "/");
+    assert(gecko::join_auto_url(base + "/", "") == base + "/");
+    assert(gecko::join_auto_url(base, "/") == base + "/");
+    assert(gecko::join_auto_url(base + "/", "/") == base + "/");
+    assert(gecko::join_auto_url(base + "///", "///api/health?ready=yes") ==
+           base + "/api/health?ready=yes");
+}
+
 void test_progress_line_formatting() {
     {
         const std::string plain = gecko::format_progress_line(500, 1000, 2, 2.5, 0, false);
@@ -228,6 +242,7 @@ int main() {
     test_percentiles_nearest_rank();
     test_mixed_errors_and_status_codes();
     test_cli_parsing();
+    test_auto_url_joining();
     test_progress_line_formatting();
 
     std::cout << "All metrics and CLI tests passed.\n";

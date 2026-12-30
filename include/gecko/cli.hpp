@@ -2,6 +2,7 @@
 
 #include "gecko/config.hpp"
 #include <string>
+#include <string_view>
 
 namespace gecko {
 
@@ -19,6 +20,8 @@ struct CliResult {
 };
 
 CliResult parse_cli(int argc, char* argv[]);
+
+std::string join_auto_url(std::string_view base, std::string_view path);
 
 void print_help();
 

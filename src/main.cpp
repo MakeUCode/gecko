@@ -34,8 +34,7 @@ int main(int argc, char* argv[]) {
                             std::cerr << "Error: No running local server found. Start your server (e.g. npm run dev) or pass a URL: gecko auto http://localhost:3000\n";
                             return 1;
                         }
-                        // The detected base URL ends in '/', and auto_path starts with '/'.
-                        cfg.url = *found + cfg.auto_path.substr(1);
+                        cfg.url = gecko::join_auto_url(*found, cfg.auto_path);
                         std::cout << "Detected server at " << cfg.url << '\n';
                     }
 
