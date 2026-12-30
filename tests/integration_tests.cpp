@@ -144,7 +144,7 @@ struct WsaGuard {
 #endif
 
 class SocketGuard {
-public:
+  public:
     explicit SocketGuard(SocketHandle sock = kInvalidSocket) noexcept : sock_(sock) {}
     ~SocketGuard() { close_socket(sock_); }
 
@@ -166,7 +166,7 @@ public:
 
     SocketHandle get() const noexcept { return sock_; }
 
-private:
+  private:
     SocketHandle sock_ = kInvalidSocket;
 };
 
@@ -197,7 +197,7 @@ struct RecordedRequest {
 };
 
 class LocalHttpServer {
-public:
+  public:
     LocalHttpServer() {
         SocketGuard sock(socket(AF_INET, SOCK_STREAM, 0));
         if (sock.get() == kInvalidSocket) {
@@ -274,7 +274,7 @@ public:
         }
     }
 
-private:
+  private:
     void accept_loop() {
         while (!stop_.load(std::memory_order_acquire)) {
             if (!poll_readable(listen_sock_.get(), 25)) {
