@@ -105,6 +105,7 @@ RequestResult HttpClient::send(const Config& config) const {
     RequestResult result;
     if (!handle_) {
         result.error_message = "HTTP client handle is not initialized.";
+        result.error_kind = RequestErrorKind::Other;
         return result;
     }
 
@@ -150,6 +151,17 @@ RequestResult HttpClient::send(const Config& config) const {
     } else {
         result.success = false;
         result.error_message = curl_easy_strerror(code);
+        switch (code) {
+            case CURLE_OPERATION_TIMEDOUT:
+                result.error_kind = RequestErrorKind::Timeout;
+                break;
+            case CURLE_COULDNT_CONNECT:
+                result.error_kind = RequestErrorKind::Connection;
+                break;
+            default:
+                result.error_kind = RequestErrorKind::Other;
+                break;
+        }
     }
 
     return result;

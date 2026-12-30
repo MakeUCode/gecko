@@ -46,6 +46,40 @@ CliResult make_error(const std::string& message) {
 
 } // namespace
 
+std::string join_auto_url(std::string_view base, std::string_view path) {
+    while (base.ends_with('/')) {
+        base.remove_suffix(1);
+    }
+    while (path.starts_with('/')) {
+        path.remove_prefix(1);
+    }
+    std::string url(base);
+    url += '/';
+    url += path;
+    return url;
+}
+
+bool is_localhost_url(std::string_view url) {
+    const auto scheme_end = url.find("://");
+    if (scheme_end == std::string_view::npos) {
+        return false;
+    }
+    const auto scheme = to_upper(std::string(url.substr(0, scheme_end)));
+    if (scheme != "HTTP" && scheme != "HTTPS") {
+        return false;
+    }
+
+    const auto authority_start = scheme_end + 3;
+    auto authority = url.substr(authority_start);
+    authority = authority.substr(0, authority.find_first_of("/?#"));
+    const auto userinfo_end = authority.rfind('@');
+    if (userinfo_end != std::string_view::npos) {
+        authority.remove_prefix(userinfo_end + 1);
+    }
+    const auto host = authority.substr(0, authority.find(':'));
+    return to_upper(std::string(host)) == "LOCALHOST";
+}
+
 CliResult parse_cli(int argc, char* argv[]) {
     if (argc < 2) {
         return make_error("No command provided. Run 'gecko --help' for usage.");
@@ -144,6 +178,13 @@ CliResult parse_cli(int argc, char* argv[]) {
         }
     }
 
+    if (config.auto_mode && config.url.starts_with('/')) {
+        if (config.url.starts_with("//")) {
+            return make_error("Auto-detection requires a path starting with a single '/', such as /api/health.");
+        }
+        config.auto_path = config.url;
+        config.url.clear();
+    }
     if (!config.auto_mode && config.url.empty()) {
         return make_error("Missing required --url option.");
     }
@@ -160,10 +201,10 @@ void print_help() {
               << "  gecko --help\n"
               << "  gecko --version\n"
               << "  gecko run --url <URL> [options]\n"
-              << "  gecko auto [URL] [options]\n\n"
+              << "  gecko auto [URL|/path] [options]\n\n"
               << "Commands:\n"
               << "  run                    Run a custom load test against --url\n"
-              << "  auto                   Auto-detect local server (or use URL), preflight, send 1000 requests @ 20 concurrency, and run PASS/FAIL check\n\n"
+              << "  auto                   Auto-detect local server (optionally with /path), or use URL; preflight, send 1000 requests @ 20 concurrency, and run PASS/FAIL check\n\n"
               << "Options:\n"
               << "  -u, --url <URL>            Target URL to test (required for 'run')\n"
               << "  -n, --requests <N>         Total number of requests (default: 1, or 1000 for 'auto')\n"

@@ -34,7 +34,7 @@ int main(int argc, char* argv[]) {
                             std::cerr << "Error: No running local server found. Start your server (e.g. npm run dev) or pass a URL: gecko auto http://localhost:3000\n";
                             return 1;
                         }
-                        cfg.url = *found;
+                        cfg.url = gecko::join_auto_url(*found, cfg.auto_path);
                         std::cout << "Detected server at " << cfg.url << '\n';
                     }
 
@@ -42,6 +42,16 @@ int main(int argc, char* argv[]) {
                     if (!pre.success) {
                         std::cerr << "Preflight check failed for " << cfg.url << ": "
                                   << pre.error_message << '\n';
+                        if (pre.error_kind == gecko::RequestErrorKind::Timeout) {
+                            std::cerr << "Hint: the request timed out; check that the server responds and consider a longer --timeout.\n";
+                        } else if (pre.error_kind == gecko::RequestErrorKind::Connection) {
+                            std::cerr << "Hint: could not connect; check that the server is running and listening on the requested host and port.\n";
+                        }
+                        if ((pre.error_kind == gecko::RequestErrorKind::Timeout ||
+                             pre.error_kind == gecko::RequestErrorKind::Connection) &&
+                            gecko::is_localhost_url(cfg.url)) {
+                            std::cerr << "Hint: if the local server only listens on IPv4, try 127.0.0.1 rather than localhost.\n";
+                        }
                         return 1;
                     }
                 }

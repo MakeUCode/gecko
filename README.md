@@ -48,6 +48,7 @@ gecko --version
 # Auto mode: auto-detect running local dev server (or pass URL), preflight check,
 # send 1,000 requests at 20 concurrency, and print a PASS/FAIL health verdict
 gecko auto
+gecko auto /api/health
 gecko auto http://localhost:3000/api/health
 
 # Run 1,000 GET requests with 20 concurrent workers

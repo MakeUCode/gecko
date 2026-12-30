@@ -165,6 +165,35 @@ void test_cli_parsing() {
         assert(res.config.url.empty());
     }
     {
+        const auto res = run_cli({"gecko", "auto", "/api/health?ready=yes"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.url.empty());
+        assert(res.config.auto_path == "/api/health?ready=yes");
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "/"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.url.empty());
+        assert(res.config.auto_path == "/");
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "/api/health", "--url",
+                                  "http://localhost:8000/other"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.url == "http://localhost:8000/other");
+        assert(res.config.auto_path == "/");
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "//example.org"});
+        assert(res.action == gecko::CliAction::Error);
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "/api/health", "--requests", "2"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.requests == 2);
+        assert(res.config.auto_path == "/api/health");
+    }
+    {
         const auto res = run_cli({"gecko", "auto", "http://localhost:3000/api"});
         assert(res.action == gecko::CliAction::Run);
         assert(res.config.auto_mode == true);
@@ -172,6 +201,37 @@ void test_cli_parsing() {
         assert(res.config.requests == 1000);
         assert(res.config.concurrency == 20);
     }
+}
+
+void test_auto_url_joining() {
+    const std::string base = "http://localhost:3000";
+    assert(gecko::join_auto_url(base, "/api/health") == base + "/api/health");
+    assert(gecko::join_auto_url(base + "/", "/api/health") == base + "/api/health");
+    assert(gecko::join_auto_url(base, "api/health") == base + "/api/health");
+    assert(gecko::join_auto_url(base + "/", "api/health") == base + "/api/health");
+    assert(gecko::join_auto_url(base, "") == base + "/");
+    assert(gecko::join_auto_url(base + "/", "") == base + "/");
+    assert(gecko::join_auto_url(base, "/") == base + "/");
+    assert(gecko::join_auto_url(base + "/", "/") == base + "/");
+    assert(gecko::join_auto_url(base + "///", "///api/health?ready=yes") ==
+           base + "/api/health?ready=yes");
+}
+
+void test_localhost_url_detection() {
+    assert(gecko::is_localhost_url("http://localhost"));
+    assert(gecko::is_localhost_url("https://localhost:3000/api"));
+    assert(gecko::is_localhost_url("HTTP://LoCaLhOsT/"));
+    assert(gecko::is_localhost_url("https://LOCALHOST?q=1"));
+    assert(gecko::is_localhost_url("https://localhost#fragment"));
+    assert(gecko::is_localhost_url("https://user@LOCALHOST:443/"));
+    assert(!gecko::is_localhost_url("http://localhost.example.com/"));
+    assert(!gecko::is_localhost_url("http://localhost@example.com/"));
+    assert(!gecko::is_localhost_url("http://localhost:password@example.com/"));
+    assert(!gecko::is_localhost_url("http://example.com/localhost"));
+    assert(!gecko::is_localhost_url("http://127.0.0.1/"));
+    assert(!gecko::is_localhost_url("http://[::1]/"));
+    assert(!gecko::is_localhost_url("ftp://localhost/"));
+    assert(!gecko::is_localhost_url("localhost"));
 }
 
 void test_progress_line_formatting() {
@@ -253,6 +313,8 @@ int main() {
     test_percentiles_nearest_rank();
     test_mixed_errors_and_status_codes();
     test_cli_parsing();
+    test_auto_url_joining();
+    test_localhost_url_detection();
     test_progress_line_formatting();
     test_plain_report_output();
 

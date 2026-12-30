@@ -5,11 +5,19 @@
 
 namespace gecko {
 
+enum class RequestErrorKind {
+    None,
+    Timeout,
+    Connection,
+    Other,
+};
+
 struct RequestResult {
     long status_code = 0;
     std::chrono::duration<double, std::milli> latency{0.0};
     bool success = false;
     std::string error_message;
+    RequestErrorKind error_kind = RequestErrorKind::None;
 };
 
 } // namespace gecko
