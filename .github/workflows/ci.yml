@@ -6,37 +6,61 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
+    name: Build & Test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
 
-      - name: Configure CMake
+      - name: Cache Windows FetchContent curl sources
+        if: runner.os == 'Windows'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            build/_deps/curl-src
+            build/_deps/curl-subbuild
+          key: ${{ runner.os }}-curl-8.11.1-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Configure CMake (Debug)
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 
-      - name: Build
+      - name: Build (Debug)
         run: cmake --build build --config Debug --parallel
 
-      - name: Run Unit Tests
+      - name: Run Unit Tests (Debug)
         run: ctest --test-dir build -C Debug --output-on-failure
 
       - name: Smoke Test CLI
         shell: pwsh
         run: |
-          if ($IsWindows) {
-            .\build\Debug\gecko.exe --version
-          } else {
-            ./build/gecko --version
-          }
+          $exe = if ($IsWindows) { ".\build\Debug\gecko.exe" } else { "./build/gecko" }
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build & Test (Release)
+        run: |
+          cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-release --config Release --parallel
+          ctest --test-dir build-release -C Release --output-on-failure

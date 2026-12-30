@@ -1,0 +1,57 @@
+name: Deep Review
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - ready_for_review
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Optional Pull Request number to review"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: deep-review-${{ github.event.pull_request.number || inputs.pr_number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deep-review:
+    name: Deep Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Checkout PR head on manual dispatch
+        if: github.event_name == 'workflow_dispatch' && inputs.pr_number != ''
+        run: |
+          git fetch origin "pull/${{ inputs.pr_number }}/head:pr-${{ inputs.pr_number }}"
+          git checkout "pr-${{ inputs.pr_number }}"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Install deterministic review tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format cppcheck
+          curl -sSfL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz | tar -xz actionlint
+
+      - name: Run Deterministic Deep Review
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          MAX_REVIEW_FILES: "50"
+          MAX_INLINE_COMMENTS: "25"
+        run: node .github/scripts/deep-review.mjs
