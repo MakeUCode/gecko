@@ -49,12 +49,7 @@ int main(int argc, char* argv[]) {
                         }
                         if ((pre.error_kind == gecko::RequestErrorKind::Timeout ||
                              pre.error_kind == gecko::RequestErrorKind::Connection) &&
-                            (cfg.url.starts_with("http://localhost:") ||
-                             cfg.url.starts_with("http://localhost/") ||
-                             cfg.url == "http://localhost" ||
-                             cfg.url.starts_with("https://localhost:") ||
-                             cfg.url.starts_with("https://localhost/") ||
-                             cfg.url == "https://localhost")) {
+                            gecko::is_localhost_url(cfg.url)) {
                             std::cerr << "Hint: if the local server only listens on IPv4, try 127.0.0.1 rather than localhost.\n";
                         }
                         return 1;

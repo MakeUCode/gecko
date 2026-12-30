@@ -214,6 +214,23 @@ void test_auto_url_joining() {
            base + "/api/health?ready=yes");
 }
 
+void test_localhost_url_detection() {
+    assert(gecko::is_localhost_url("http://localhost"));
+    assert(gecko::is_localhost_url("https://localhost:3000/api"));
+    assert(gecko::is_localhost_url("HTTP://LoCaLhOsT/"));
+    assert(gecko::is_localhost_url("https://LOCALHOST?q=1"));
+    assert(gecko::is_localhost_url("https://localhost#fragment"));
+    assert(gecko::is_localhost_url("https://user@LOCALHOST:443/"));
+    assert(!gecko::is_localhost_url("http://localhost.example.com/"));
+    assert(!gecko::is_localhost_url("http://localhost@example.com/"));
+    assert(!gecko::is_localhost_url("http://localhost:password@example.com/"));
+    assert(!gecko::is_localhost_url("http://example.com/localhost"));
+    assert(!gecko::is_localhost_url("http://127.0.0.1/"));
+    assert(!gecko::is_localhost_url("http://[::1]/"));
+    assert(!gecko::is_localhost_url("ftp://localhost/"));
+    assert(!gecko::is_localhost_url("localhost"));
+}
+
 void test_progress_line_formatting() {
     {
         const std::string plain = gecko::format_progress_line(500, 1000, 2, 2.5, 0, false);
@@ -243,6 +260,7 @@ int main() {
     test_mixed_errors_and_status_codes();
     test_cli_parsing();
     test_auto_url_joining();
+    test_localhost_url_detection();
     test_progress_line_formatting();
 
     std::cout << "All metrics and CLI tests passed.\n";
