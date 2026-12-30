@@ -22,6 +22,7 @@
 #include <io.h>
 #include <windows.h>
 #else
+#include <sys/ioctl.h>
 #include <unistd.h>
 #endif
 
@@ -287,8 +288,62 @@ CursorHideGuard::~CursorHideGuard() {
     }
 }
 
-bool should_render_live_progress() {
-    return should_use_color();
+bool should_render_live_progress(bool quiet) {
+    return !quiet && should_use_color();
+}
+
+int terminal_columns() {
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO info{};
+    const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (out != nullptr && out != INVALID_HANDLE_VALUE && GetConsoleScreenBufferInfo(out, &info)) {
+        return info.srWindow.Right - info.srWindow.Left + 1;
+    }
+#else
+    winsize size{};
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col > 0) {
+        return size.ws_col;
+    }
+#endif
+    return 80;
+}
+
+std::string format_latency_sparkline(std::span<const int> samples, bool unicode) {
+    constexpr std::array<const char*, 8> blocks{{"\xE2\x96\x81", "\xE2\x96\x82", "\xE2\x96\x83", "\xE2\x96\x84",
+                                                 "\xE2\x96\x85", "\xE2\x96\x86", "\xE2\x96\x87", "\xE2\x96\x88"}};
+    if (samples.empty()) {
+        return {};
+    }
+    const int maximum = std::max(1, *std::max_element(samples.begin(), samples.end()));
+    std::string result;
+    for (const int sample : samples) {
+        const auto level = static_cast<std::size_t>(std::clamp(
+            std::round(7.0 * static_cast<double>(sample) / maximum), 0.0, 7.0));
+        if (unicode) {
+            result += blocks[level];
+        } else {
+            result += static_cast<char>('1' + level);
+        }
+    }
+    return result;
+}
+
+// Progress text contains only ASCII, single-cell glyphs and ANSI SGR sequences.
+static std::size_t progress_columns(const std::string& text) {
+    std::size_t width = 0;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\033' && i + 1 < text.size() && text[i + 1] == '[') {
+            const auto end = text.find('m', i + 2);
+            if (end != std::string::npos) {
+                i = end;
+                continue;
+            }
+        }
+        if ((static_cast<unsigned char>(text[i]) & 0xc0U) != 0x80U) {
+            ++width;
+        }
+    }
+    return width;
 }
 
 void prepare_live_terminal() {
@@ -309,7 +364,11 @@ std::string format_progress_line(int completed,
                                  int errors,
                                  double elapsed_sec,
                                  std::size_t tick,
-                                 bool use_color) {
+                                 bool use_color,
+                                 int in_flight,
+                                 int concurrency,
+                                 std::span<const int> latency_samples,
+                                 int columns) {
     constexpr std::array<const char*, 10> kSpinner{{
         "\xE2\xA0\x8B", "\xE2\xA0\x99", "\xE2\xA0\xB9", "\xE2\xA0\xB8", "\xE2\xA0\xBC",
         "\xE2\xA0\xB4", "\xE2\xA0\xA6", "\xE2\xA0\xA7", "\xE2\xA0\x87", "\xE2\xA0\x8F"
@@ -370,7 +429,46 @@ std::string format_progress_line(int completed,
         }
     }
 
-    return oss.str();
+    if (concurrency > 0) {
+        oss << " | " << std::clamp(in_flight, 0, concurrency) << "/" << concurrency << " active";
+    }
+    if (!latency_samples.empty()) {
+        oss << " | latency " << format_latency_sparkline(latency_samples, use_color);
+    }
+    const auto full = oss.str();
+    if (columns <= 0) {
+        return full;
+    }
+
+    // Leave the final terminal cell unused so a write cannot trigger auto-wrap.
+    const auto available = static_cast<std::size_t>(std::max(0, columns - 1));
+    if (progress_columns(full) <= available) {
+        return full;
+    }
+
+    std::ostringstream compact;
+    compact << std::fixed << std::setprecision(0) << pct << "% "
+            << clamped_completed << "/" << safe_total << " " << rps << " req/s "
+            << errors << " err";
+    if (concurrency > 0) {
+        compact << " " << std::clamp(in_flight, 0, concurrency) << "/" << concurrency << " active";
+    }
+    const auto compact_text = compact.str();
+    if (compact_text.size() <= available) {
+        if (!latency_samples.empty()) {
+            const auto with_latency = compact_text + " | latency " + format_latency_sparkline(latency_samples, use_color);
+            if (progress_columns(with_latency) <= available) {
+                return with_latency;
+            }
+        }
+        return compact_text;
+    }
+
+    // Narrow terminals still get a bounded ASCII progress indicator.
+    std::ostringstream minimal;
+    minimal << std::fixed << std::setprecision(0) << pct << "% "
+            << clamped_completed << "/" << safe_total;
+    return minimal.str().substr(0, available);
 }
 
 void clear_progress_line() {

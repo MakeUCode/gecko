@@ -2,6 +2,7 @@
 #include "gecko/metrics.hpp"
 #include "gecko/reporter.hpp"
 
+#include <array>
 #include <cassert>
 #include <chrono>
 #include <cmath>
@@ -235,6 +236,26 @@ void test_localhost_url_detection() {
 }
 
 void test_progress_line_formatting() {
+    {
+        const auto quiet = run_cli({"gecko", "run", "-u", "http://localhost:8000", "--quiet"});
+        assert(quiet.action == gecko::CliAction::Run && quiet.config.quiet);
+        const auto short_quiet = run_cli({"gecko", "auto", "-q"});
+        assert(short_quiet.action == gecko::CliAction::Run && short_quiet.config.quiet);
+        assert(!gecko::should_render_live_progress(true));
+        const std::array<int, 3> samples{0, 4, 8};
+        assert(gecko::format_latency_sparkline(samples, false) == "158");
+        assert(gecko::format_latency_sparkline(samples, true) == "\xE2\x96\x81\xE2\x96\x85\xE2\x96\x88");
+        const auto full = gecko::format_progress_line(5, 10, 1, 1, 0, false, 2, 4, samples, 160);
+        assert(full.find("2/4 active") != std::string::npos);
+        assert(full.find("latency 158") != std::string::npos);
+        const auto compact = gecko::format_progress_line(5, 10, 1, 1, 0, false, 2, 4, samples, 80);
+        assert(compact.size() < 80 && compact.find("latency 158") != std::string::npos);
+        for (int width = 1; width <= 40; ++width) {
+            const auto narrow = gecko::format_progress_line(5, 10, 1, 1, 0, true, 2, 4, samples, width);
+            assert(narrow.size() < static_cast<std::size_t>(width));
+            assert(narrow.find("\033") == std::string::npos);
+        }
+    }
     {
         const std::string plain = gecko::format_progress_line(500, 1000, 2, 2.5, 0, false);
         assert(plain.find("50.0%") != std::string::npos);

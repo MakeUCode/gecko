@@ -7,6 +7,8 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cmath>
+#include <limits>
 #include <iostream>
 #include <mutex>
 #include <thread>
@@ -58,12 +60,14 @@ LoadTestOutput run_load_test(const Config& config) {
     std::atomic<int> next_request{0};
     std::atomic<int> completed_requests{0};
     std::atomic<int> error_requests{0};
+    std::atomic<int> in_flight{0};
+    std::atomic<int> latest_latency_ms{0};
     std::atomic<bool> finished{false};
     std::mutex results_mutex;
     std::mutex progress_mutex;
     std::condition_variable progress_cv;
 
-    const bool show_progress = should_render_live_progress();
+    const bool show_progress = should_render_live_progress(config.quiet);
     if (show_progress) {
         prepare_live_terminal();
     }
@@ -79,14 +83,25 @@ LoadTestOutput run_load_test(const Config& config) {
     if (show_progress) {
         progress_thread = std::thread([&]() {
             std::size_t tick = 0;
+            int last_completed = 0;
+            std::vector<int> recent_latency;
             std::unique_lock<std::mutex> lock(progress_mutex);
             while (!finished.load(std::memory_order_acquire)) {
                 const auto now = std::chrono::steady_clock::now();
                 const double elapsed = std::chrono::duration<double>(now - test_start).count();
-                const int done = completed_requests.load(std::memory_order_relaxed);
+                const int done = completed_requests.load(std::memory_order_acquire);
+                if (done != last_completed) {
+                    if (recent_latency.size() == 12) {
+                        recent_latency.erase(recent_latency.begin());
+                    }
+                    recent_latency.push_back(latest_latency_ms.load(std::memory_order_relaxed));
+                    last_completed = done;
+                }
                 const int errs = error_requests.load(std::memory_order_relaxed);
                 std::cout << "\r\033[2K"
-                          << format_progress_line(done, config.requests, errs, elapsed, tick++, true)
+                          << format_progress_line(done, config.requests, errs, elapsed, tick++, true,
+                                                  in_flight.load(std::memory_order_relaxed),
+                                                  worker_count, recent_latency, terminal_columns())
                           << std::flush;
                 progress_cv.wait_for(lock, std::chrono::milliseconds(80), [&]() {
                     return finished.load(std::memory_order_acquire);
@@ -106,8 +121,17 @@ LoadTestOutput run_load_test(const Config& config) {
                 if (idx >= config.requests) {
                     break;
                 }
+                if (show_progress) {
+                    in_flight.fetch_add(1, std::memory_order_relaxed);
+                }
                 const RequestResult res = client.send(config);
-                completed_requests.fetch_add(1, std::memory_order_relaxed);
+                if (show_progress) {
+                    const auto ms = std::clamp(res.latency.count(), 0.0,
+                                               static_cast<double>(std::numeric_limits<int>::max()));
+                    latest_latency_ms.store(static_cast<int>(std::round(ms)), std::memory_order_relaxed);
+                    in_flight.fetch_sub(1, std::memory_order_relaxed);
+                }
+                completed_requests.fetch_add(1, std::memory_order_release);
                 if (!res.success || res.status_code >= 400) {
                     error_requests.fetch_add(1, std::memory_order_relaxed);
                 }

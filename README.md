@@ -64,6 +64,11 @@ gecko run \
   --concurrency 10
 ```
 
+Live progress samples the latest completed request latency on each refresh and
+shows active requests when the terminal is wide enough. Narrow terminals use a
+compact progress line. Pass `--quiet` (`-q`) to hide live progress without
+suppressing the final report.
+
 ## Global / npm Installation
 
 Install globally from source using npm (requires a CMake build first during local development, or a published GitHub Release once tagged):

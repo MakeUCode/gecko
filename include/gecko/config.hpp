@@ -14,6 +14,7 @@ struct Config {
     int concurrency = 1;
     int timeout_seconds = 10;
     bool auto_mode = false;
+    bool quiet = false;
     std::string auto_path = "/";
 };
 
