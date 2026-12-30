@@ -1,6 +1,7 @@
 build/
 .vs/
 .vscode/
+.planning/
 node_modules/
 bin/native/
 *.exe

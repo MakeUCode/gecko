@@ -9,9 +9,47 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  validate-version:
+    name: Validate Version & Tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Check CMakeLists.txt, package.json, and tag alignment
+        env:
+          CURRENT_REF: ${{ github.ref }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          cmake_ver=$(sed -n 's/^project(gecko VERSION \([0-9.]*\) LANGUAGES CXX)/\1/p' CMakeLists.txt)
+          pkg_ver=$(node -p "require('./package.json').version")
+          if [ -z "$cmake_ver" ] || [ "$cmake_ver" != "$pkg_ver" ]; then
+            echo "::error::Version mismatch: CMakeLists.txt ($cmake_ver) != package.json ($pkg_ver)"
+            exit 1
+          fi
+          if [[ "$CURRENT_REF" == refs/tags/v* ]]; then
+            tag_ver="${TAG_NAME#v}"
+            if [ "$tag_ver" != "$cmake_ver" ]; then
+              echo "::error::Git tag ($TAG_NAME) does not match project version ($cmake_ver)"
+              exit 1
+            fi
+          fi
+          echo "Verified version: $cmake_ver"
+
   build:
+    name: Build (${{ matrix.artifact }})
+    needs: validate-version
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
@@ -25,10 +63,13 @@ jobs:
             ext: zip
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -59,8 +100,36 @@ jobs:
           Copy-Item README.md, LICENSE dist/bin/
           Compress-Archive -Path dist/bin/* -DestinationPath ${{ matrix.artifact }}.zip
 
-      - name: Upload Release Assets
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          files: ${{ matrix.artifact }}.${{ matrix.ext }}
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}.${{ matrix.ext }}
+          retention-days: 14
+
+  publish:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+
+      - name: Collect release files and generate SHA256SUMS
+        run: |
+          mkdir -p release-files
+          find . -maxdepth 2 \( -name 'gecko-*.tar.gz' -o -name 'gecko-*.zip' \) -exec cp {} release-files/ \;
+          (cd release-files && sha256sum gecko-* > SHA256SUMS.txt)
+          cat release-files/SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d8d5266b0e65 # v2
+        with:
+          draft: false
+          generate_release_notes: true
+          files: release-files/*

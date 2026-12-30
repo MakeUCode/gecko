@@ -1,0 +1,142 @@
+name: Quality & Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format-and-lint:
+    name: Format, Lint & Static Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Install C++ and YAML tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format clang-tidy cppcheck libcurl4-openssl-dev python3-yaml
+
+      - name: Check C++ formatting on changed lines (strict)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_REF" ]; then
+            git fetch origin "$BASE_REF" --depth=1
+            base_commit="origin/$BASE_REF"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            base_commit="HEAD~1"
+          else
+            base_commit=""
+          fi
+          if [ -n "$base_commit" ]; then
+            diff_out=$(git-clang-format --diff "$base_commit" HEAD -- include src tests || true)
+            if [ -n "$diff_out" ] && [ "$diff_out" != "no modified files to format" ] && [ "$diff_out" != "clang-format did not modify any files" ]; then
+              echo "$diff_out"
+              echo "::error::Changed C++ lines do not match .clang-format. Run git-clang-format or clang-format -i."
+              exit 1
+            fi
+          fi
+
+      - name: Validate Node.js wrapper syntax and package.json (strict)
+        run: |
+          node --check bin/gecko.js
+          node --check scripts/install_binary.js
+          node -e "JSON.parse(require('fs').readFileSync('package.json', 'utf8'))"
+
+      - name: Validate YAML syntax (strict)
+        run: |
+          python3 -c "import glob, yaml; [yaml.safe_load(open(f, encoding='utf-8')) for f in glob.glob('.github/**/*.yml', recursive=True)]"
+
+      - name: Lint GitHub Actions workflows with actionlint (strict)
+        run: |
+          curl -sSfL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz | tar -xz actionlint
+          ./actionlint -color
+
+      - name: Configure CMake for static analysis
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: Run cppcheck (advisory)
+        continue-on-error: true
+        run: |
+          cppcheck --enable=warning,style,performance,portability \
+            --std=c++20 --inline-suppr --suppress=missingIncludeSystem \
+            -I include src/ tests/
+
+      - name: Run clang-tidy (advisory)
+        continue-on-error: true
+        run: |
+          mapfile -t cpp_srcs < <(find src tests -type f -name '*.cpp' | sort)
+          clang-tidy -p build "${cpp_srcs[@]}"
+
+  secret-scan:
+    name: Secret Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks CLI
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks detect --source . --redact --verbose
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [c-cpp, javascript-typescript]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install Linux dependencies for C++ CodeQL build
+        if: matrix.language == 'c-cpp'
+        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@6c5e0c29fc5fd9142d11e4ec66d615dd8aeeb0fc # v3
+        with:
+          languages: ${{ matrix.language }}
+
+      - name: Build C++ for CodeQL
+        if: matrix.language == 'c-cpp'
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build --parallel
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@6c5e0c29fc5fd9142d11e4ec66d615dd8aeeb0fc # v3
+        with:
+          category: "/language:${{ matrix.language }}"

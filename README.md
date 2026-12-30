@@ -82,6 +82,32 @@ npx -p gecko-mecko gecko auto http://localhost:3000
 
 ---
 
+## CI, Quality Checks & Deep Review
+
+- **CI ([ci.yml](.github/workflows/ci.yml)):** Builds `Debug` and `Release`, runs `ctest`, and smoke-tests `gecko` on `ubuntu-latest`, `macos-latest`, and `windows-latest`.
+- **Quality & Security ([quality.yml](.github/workflows/quality.yml)):** Enforces `.clang-format`, Node.js syntax checks, YAML/`actionlint` validation, advisory `cppcheck`/`clang-tidy`, `gitleaks` secret scanning, and CodeQL analysis.
+- **Deep Review ([review.yml](.github/workflows/review.yml)):** Deterministic static-analysis review running on PR creation (`opened`, `reopened`, `ready_for_review`) or manual `workflow_dispatch` (with an optional `pr_number` input). Emits workflow annotations, inline PR comments, and a Job Summary without external AI API dependencies.
+
+Run local formatting and syntax checks:
+
+```bash
+clang-format --dry-run --Werror include/gecko/*.hpp src/*.cpp tests/*.cpp
+node --check bin/gecko.js
+node --check scripts/install_binary.js
+```
+
+## Releases
+
+Releases are automated from version tags (`vX.Y.Z`) matching `CMakeLists.txt` and `package.json`:
+
+1. Update the version in `CMakeLists.txt` (`project(gecko VERSION X.Y.Z ...)`) and `package.json` (`"version": "X.Y.Z"`).
+2. Merge to `main`, then tag and push:
+   ```bash
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+3. [release.yml](.github/workflows/release.yml) validates the version alignment, runs `ctest`, builds release binaries for Linux, macOS, and Windows with `SHA256SUMS.txt`, and publishes the GitHub Release; [github-package.yml](.github/workflows/github-package.yml) publishes `@makeucode/gecko-mecko` to GitHub Packages.
+
 ## Architecture
 
 ```text
