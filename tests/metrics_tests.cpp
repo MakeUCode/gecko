@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -221,14 +222,27 @@ void test_plain_report_output() {
     if (!gecko::should_render_live_progress()) {
         assert_plain_report_output();
     }
-    // Also enforce the explicit NO_COLOR behavior.
+    // Also enforce the explicit NO_COLOR behavior, without leaking into later tests.
+    const char* original = std::getenv("NO_COLOR");
+    const std::optional<std::string> saved = original != nullptr
+        ? std::optional<std::string>{original}
+        : std::nullopt;
 #ifdef _WIN32
-    _putenv_s("NO_COLOR", "1");
+    const int set_result = _putenv_s("NO_COLOR", "1");
 #else
-    setenv("NO_COLOR", "1", 1);
+    const int set_result = setenv("NO_COLOR", "1", 1);
 #endif
+    assert(set_result == 0);
     assert(!gecko::should_render_live_progress());
     assert_plain_report_output();
+#ifdef _WIN32
+    const int restore_result = _putenv_s("NO_COLOR", saved ? saved->c_str() : "");
+#else
+    const int restore_result = saved ? setenv("NO_COLOR", saved->c_str(), 1) : unsetenv("NO_COLOR");
+#endif
+    assert(restore_result == 0);
+    const char* restored = std::getenv("NO_COLOR");
+    assert(saved ? (restored != nullptr && *saved == restored) : restored == nullptr);
 }
 
 } // namespace
