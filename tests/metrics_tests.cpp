@@ -5,7 +5,10 @@
 #include <cassert>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
+#include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -191,6 +194,57 @@ void test_progress_line_formatting() {
     }
 }
 
+
+void assert_plain_report_output() {
+    const auto m = gecko::calculate_metrics({make_ok(200, 20.0), make_ok(500, 40.0),
+        make_transport_err(50.0)}, std::chrono::duration<double>(1.0));
+    gecko::Config config;
+    config.url = "http://localhost:8000/";
+    std::ostringstream captured;
+    auto* saved = std::cout.rdbuf(captured.rdbuf());
+    gecko::print_report(config, m);
+    const bool passed = gecko::print_auto_verdict(m);
+    std::cout.rdbuf(saved);
+    assert(!passed);
+    const auto plain = captured.str();
+    assert(plain.find("\033[") == std::string::npos);
+    assert(plain.find("\xE2\x96\x80") == std::string::npos);
+    assert(plain.find("\xE2\x96\x84") == std::string::npos);
+    assert(plain.find("Latency Distribution") != std::string::npos);
+    assert(plain.find("Sample Error:    Timed out") != std::string::npos);
+    assert(plain.find("[200]") != std::string::npos);
+    assert(plain.find("[500]") != std::string::npos);
+    assert(plain.find("[FAIL]") != std::string::npos);
+}
+
+void test_plain_report_output() {
+    // CTest captures stdout, so this covers redirected output with NO_COLOR unset.
+    if (!gecko::should_render_live_progress()) {
+        assert_plain_report_output();
+    }
+    // Also enforce the explicit NO_COLOR behavior, without leaking into later tests.
+    const char* original = std::getenv("NO_COLOR");
+    const std::optional<std::string> saved = original != nullptr
+        ? std::optional<std::string>{original}
+        : std::nullopt;
+#ifdef _WIN32
+    const int set_result = _putenv_s("NO_COLOR", "1");
+#else
+    const int set_result = setenv("NO_COLOR", "1", 1);
+#endif
+    assert(set_result == 0);
+    assert(!gecko::should_render_live_progress());
+    assert_plain_report_output();
+#ifdef _WIN32
+    const int restore_result = _putenv_s("NO_COLOR", saved ? saved->c_str() : "");
+#else
+    const int restore_result = saved ? setenv("NO_COLOR", saved->c_str(), 1) : unsetenv("NO_COLOR");
+#endif
+    assert(restore_result == 0);
+    const char* restored = std::getenv("NO_COLOR");
+    assert(saved ? (restored != nullptr && *saved == restored) : restored == nullptr);
+}
+
 } // namespace
 
 int main() {
@@ -200,6 +254,7 @@ int main() {
     test_mixed_errors_and_status_codes();
     test_cli_parsing();
     test_progress_line_formatting();
+    test_plain_report_output();
 
     std::cout << "All metrics and CLI tests passed.\n";
     return 0;

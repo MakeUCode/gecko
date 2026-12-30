@@ -15,7 +15,7 @@
 - **HTTP `GET` & `POST` Support:** Send concurrent `GET` requests or `POST` requests with JSON payloads (`--body`) and custom headers (`--header`).
 - **Multithreaded Worker Pool:** Uses `std::thread`, lock-free `std::atomic` request claiming, and per-worker `libcurl` easy handles (`CURL*`) with RAII cleanup.
 - **High-Precision Latency Metrics:** Measures per-request latency with `std::chrono::steady_clock` and calculates Min, Avg, Max, P50 (Median), P95, and P99 using the deterministic nearest-rank percentile method.
-- **Visual Terminal Report:** Displays a multi-tone ANSI green gecko banner, visual latency distribution bars, throughput (`req/s`), and categorized failures (transport errors vs. HTTP `>= 400`).
+- **Visual Terminal Report:** Displays a multi-tone ANSI green gecko banner, visual latency distribution bars, throughput (`req/s`), and categorized failures (transport errors vs. HTTP `>= 400`). Output is plain text when redirected or when `NO_COLOR` is set.
 
 ---
 
