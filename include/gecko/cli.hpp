@@ -22,6 +22,7 @@ struct CliResult {
 CliResult parse_cli(int argc, char* argv[]);
 
 std::string join_auto_url(std::string_view base, std::string_view path);
+bool is_localhost_url(std::string_view url);
 
 void print_help();
 

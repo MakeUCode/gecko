@@ -59,6 +59,27 @@ std::string join_auto_url(std::string_view base, std::string_view path) {
     return url;
 }
 
+bool is_localhost_url(std::string_view url) {
+    const auto scheme_end = url.find("://");
+    if (scheme_end == std::string_view::npos) {
+        return false;
+    }
+    const auto scheme = to_upper(std::string(url.substr(0, scheme_end)));
+    if (scheme != "HTTP" && scheme != "HTTPS") {
+        return false;
+    }
+
+    const auto authority_start = scheme_end + 3;
+    auto authority = url.substr(authority_start);
+    authority = authority.substr(0, authority.find_first_of("/?#"));
+    const auto userinfo_end = authority.rfind('@');
+    if (userinfo_end != std::string_view::npos) {
+        authority.remove_prefix(userinfo_end + 1);
+    }
+    const auto host = authority.substr(0, authority.find(':'));
+    return to_upper(std::string(host)) == "LOCALHOST";
+}
+
 CliResult parse_cli(int argc, char* argv[]) {
     if (argc < 2) {
         return make_error("No command provided. Run 'gecko --help' for usage.");
