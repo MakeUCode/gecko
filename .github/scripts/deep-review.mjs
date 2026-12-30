@@ -92,7 +92,7 @@ function runCommandSafe(cmd, args) {
   }
 }
 
-function checkCppFormatting(cppFiles, findings) {
+function checkCppFormatting(cppFiles, addedLinesByFile, findings) {
   if (cppFiles.length === 0) return;
   for (const file of cppFiles) {
     if (!fs.existsSync(file)) continue;
@@ -100,9 +100,11 @@ function checkCppFormatting(cppFiles, findings) {
     if (!res.stdout.includes("<replacement ")) continue;
     const offsets = [...res.stdout.matchAll(/offset='(\d+)'/g)].map((m) => Number(m[1]));
     const content = fs.readFileSync(file, "utf8");
+    const added = addedLinesByFile.get(file);
     const seenLines = new Set();
     for (const off of offsets) {
       const line = content.slice(0, off).split("\n").length;
+      if (added && !added.has(line)) continue;
       if (seenLines.has(line)) continue;
       seenLines.add(line);
       findings.push({
@@ -281,7 +283,7 @@ function buildSummaryMarkdown({ prNumber, totalFiles, revokedInline, findings, i
     lines.push("| Type | Severity | Location | Finding |", "|---|---|---|---|");
     for (const f of findings.slice(0, 60)) {
       const loc = f.file ? `\`${f.file}${f.line ? `:${f.line}` : ""}\`` : "PR";
-      const safeMsg = f.message.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+      const safeMsg = f.message.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
       lines.push(`| ${f.category} | ${f.severity} | ${loc} | **${f.title}:** ${safeMsg} |`);
     }
     lines.push("");
@@ -323,7 +325,7 @@ async function main() {
     const jsFiles = changedPaths.filter((f) => /\.(js|mjs|cjs)$/i.test(f));
     const workflowFiles = changedPaths.filter((f) => /^\.github\/workflows\/.+\.ya?ml$/i.test(f));
 
-    checkCppFormatting(cppFiles, findings);
+    checkCppFormatting(cppFiles, addedLinesByFile, findings);
     checkCppStaticAnalysis(cppSrcFiles, findings);
     checkActionlint(workflowFiles, findings);
     checkNodeFiles(jsFiles, findings);

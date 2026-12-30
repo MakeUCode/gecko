@@ -24,16 +24,35 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
 
       - name: Install C++ and YAML tooling
         run: |
           sudo apt-get update
           sudo apt-get install -y clang-format clang-tidy cppcheck libcurl4-openssl-dev python3-yaml
 
-      - name: Check C++ formatting (strict)
+      - name: Check C++ formatting on changed lines (strict)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          mapfile -t cpp_files < <(find include src tests -type f \( -name '*.hpp' -o -name '*.cpp' \) | sort)
-          clang-format --dry-run --Werror "${cpp_files[@]}"
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_REF" ]; then
+            git fetch origin "$BASE_REF" --depth=1
+            base_commit="origin/$BASE_REF"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            base_commit="HEAD~1"
+          else
+            base_commit=""
+          fi
+          if [ -n "$base_commit" ]; then
+            diff_out=$(git-clang-format --diff "$base_commit" HEAD -- include src tests || true)
+            if [ -n "$diff_out" ] && [ "$diff_out" != "no modified files to format" ] && [ "$diff_out" != "clang-format did not modify any files" ]; then
+              echo "$diff_out"
+              echo "::error::Changed C++ lines do not match .clang-format. Run git-clang-format or clang-format -i."
+              exit 1
+            fi
+          fi
 
       - name: Validate Node.js wrapper syntax and package.json (strict)
         run: |

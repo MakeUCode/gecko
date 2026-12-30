@@ -26,6 +26,9 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Check CMakeLists.txt, package.json, and tag alignment
+        env:
+          CURRENT_REF: ${{ github.ref }}
+          TAG_NAME: ${{ github.ref_name }}
         run: |
           cmake_ver=$(sed -n 's/^project(gecko VERSION \([0-9.]*\) LANGUAGES CXX)/\1/p' CMakeLists.txt)
           pkg_ver=$(node -p "require('./package.json').version")
@@ -33,10 +36,10 @@ jobs:
             echo "::error::Version mismatch: CMakeLists.txt ($cmake_ver) != package.json ($pkg_ver)"
             exit 1
           fi
-          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
-            tag_ver="${GITHUB_REF_NAME#v}"
+          if [[ "$CURRENT_REF" == refs/tags/v* ]]; then
+            tag_ver="${TAG_NAME#v}"
             if [ "$tag_ver" != "$cmake_ver" ]; then
-              echo "::error::Git tag ($GITHUB_REF_NAME) does not match project version ($cmake_ver)"
+              echo "::error::Git tag ($TAG_NAME) does not match project version ($cmake_ver)"
               exit 1
             fi
           fi
