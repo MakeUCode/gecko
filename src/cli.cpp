@@ -46,6 +46,19 @@ CliResult make_error(const std::string& message) {
 
 } // namespace
 
+std::string join_auto_url(std::string_view base, std::string_view path) {
+    while (base.ends_with('/')) {
+        base.remove_suffix(1);
+    }
+    while (path.starts_with('/')) {
+        path.remove_prefix(1);
+    }
+    std::string url(base);
+    url += '/';
+    url += path;
+    return url;
+}
+
 CliResult parse_cli(int argc, char* argv[]) {
     if (argc < 2) {
         return make_error("No command provided. Run 'gecko --help' for usage.");
