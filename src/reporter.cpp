@@ -68,6 +68,17 @@ struct ConsoleColorGuard {
 };
 #endif
 
+bool should_use_color() {
+    if (std::getenv("NO_COLOR") != nullptr) {
+        return false;
+    }
+#ifdef _WIN32
+    return _isatty(_fileno(stdout)) != 0;
+#else
+    return isatty(STDOUT_FILENO) != 0;
+#endif
+}
+
 std::string make_bar(double value, double max_value, bool use_color, int width = 24) {
     if (max_value <= 0.0 || value <= 0.0) {
         return std::string(static_cast<std::size_t>(width), '.');
@@ -211,7 +222,7 @@ std::string paint_cell(const std::optional<Rgb>& top, const std::optional<Rgb>& 
 }
 
 void print_banner() {
-    const bool use_color = should_render_live_progress();
+    const bool use_color = should_use_color();
 #ifdef _WIN32
     std::optional<ConsoleColorGuard> console;
     if (use_color) {
@@ -277,14 +288,7 @@ CursorHideGuard::~CursorHideGuard() {
 }
 
 bool should_render_live_progress() {
-    if (std::getenv("NO_COLOR") != nullptr) {
-        return false;
-    }
-#ifdef _WIN32
-    return _isatty(_fileno(stdout)) != 0;
-#else
-    return isatty(STDOUT_FILENO) != 0;
-#endif
+    return should_use_color();
 }
 
 void prepare_live_terminal() {
@@ -374,7 +378,7 @@ void clear_progress_line() {
 }
 
 void print_report(const Config& config, const Metrics& metrics) {
-    const bool use_color = should_render_live_progress();
+    const bool use_color = should_use_color();
 #ifdef _WIN32
     std::optional<ConsoleColorGuard> console;
     if (use_color) {
@@ -436,7 +440,7 @@ void print_report(const Config& config, const Metrics& metrics) {
 }
 
 bool print_auto_verdict(const Metrics& metrics) {
-    const bool use_color = should_render_live_progress();
+    const bool use_color = should_use_color();
 #ifdef _WIN32
     std::optional<ConsoleColorGuard> console;
     if (use_color) {
