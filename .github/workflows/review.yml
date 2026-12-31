@@ -54,4 +54,15 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
           MAX_REVIEW_FILES: "50"
           MAX_INLINE_COMMENTS: "25"
+          REVIEW_REPORT_PATH: "deep-review-report.json"
+          POST_REVIEW: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
         run: node .github/scripts/deep-review.mjs
+
+      - name: Upload Deep Review Report Artifact
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deep-review-report
+          path: deep-review-report.json
+          if-no-files-found: ignore
+          retention-days: 3
