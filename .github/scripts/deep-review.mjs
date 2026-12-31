@@ -13,6 +13,8 @@ const GITHUB_TOKEN = process.env.GITHUB_TOKEN || "";
 const REPO = process.env.GITHUB_REPOSITORY || "";
 const PR_NUMBER = process.env.PR_NUMBER || "";
 const SUMMARY_FILE = process.env.GITHUB_STEP_SUMMARY || "";
+const REVIEW_REPORT_PATH = process.env.REVIEW_REPORT_PATH || "";
+const POST_REVIEW = process.env.POST_REVIEW !== "false";
 
 function annotate(severity, file, line, title, message) {
   const level = severity === "error" ? "error" : severity === "warning" ? "warning" : "notice";
@@ -295,7 +297,79 @@ function buildSummaryMarkdown({ prNumber, totalFiles, revokedInline, findings, i
   return lines.join("\n");
 }
 
+async function publishReviewPayload({ prNumber, headSha, body, comments }) {
+  const existingReviews = await ghApi(`/pulls/${prNumber}/reviews?per_page=100`);
+  const alreadyReviewedSha = Array.isArray(existingReviews) && existingReviews.some(
+    (r) => typeof r.body === "string" && r.body.includes(REVIEW_MARKER) && (!headSha || r.commit_id === headSha)
+  );
+
+  if (alreadyReviewedSha) {
+    console.log(`::notice title=Deep Review Deduplicated::Existing Deep Review comment already covers head commit ${headSha}.`);
+    return false;
+  }
+
+  const payload = {
+    event: "COMMENT",
+    body,
+    comments
+  };
+  if (headSha) {
+    payload.commit_id = headSha;
+  }
+
+  await ghApi(`/pulls/${prNumber}/reviews`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+  return true;
+}
+
+async function publishReportFile(reportPath) {
+  const raw = fs.readFileSync(reportPath, "utf8");
+  const report = JSON.parse(raw);
+  const prNum = Number(report?.prNumber);
+  if (!Number.isInteger(prNum) || prNum <= 0) {
+    throw new Error("Invalid prNumber in Deep Review report");
+  }
+  const headSha = typeof report.headSha === "string" && /^[0-9a-f]{40}$/i.test(report.headSha)
+    ? report.headSha
+    : "";
+  const body = typeof report.body === "string" ? report.body : "";
+  if (!body.startsWith(REVIEW_MARKER)) {
+    throw new Error("Invalid report body in Deep Review report");
+  }
+  const rawComments = Array.isArray(report.comments) ? report.comments : [];
+  const comments = rawComments
+    .filter((c) => c && typeof c.path === "string" && Number.isInteger(c.line) && c.line > 0 && typeof c.body === "string")
+    .slice(0, MAX_INLINE_COMMENTS)
+    .map((c) => ({
+      path: c.path,
+      line: c.line,
+      side: "RIGHT",
+      body: c.body
+    }));
+
+  try {
+    await publishReviewPayload({ prNumber: prNum, headSha, body, comments });
+  } catch (err) {
+    if (err.status === 403 || err.status === 422) {
+      console.log(`::notice title=Deep Review PR Comment Skipped::Could not post PR review (${err.status}); findings remain available in Job Summary and annotations.`);
+    } else {
+      throw err;
+    }
+  }
+}
+
 async function main() {
+  const publishIdx = process.argv.indexOf("--publish");
+  if (publishIdx !== -1) {
+    const reportPath = process.argv[publishIdx + 1];
+    if (!reportPath) {
+      throw new Error("Missing report path after --publish");
+    }
+    await publishReportFile(reportPath);
+    return;
+  }
   let prFiles = [];
   let changedPaths = [];
   const addedLinesByFile = new Map();
@@ -386,22 +460,34 @@ async function main() {
     try {
       const prMeta = await ghApi(`/pulls/${PR_NUMBER}`);
       const headSha = prMeta?.head?.sha || "";
-      const existingReviews = await ghApi(`/pulls/${PR_NUMBER}/reviews?per_page=100`);
-      const alreadyReviewedSha = Array.isArray(existingReviews) && existingReviews.some(
-        (r) => typeof r.body === "string" && r.body.includes(REVIEW_MARKER) && (!headSha || r.commit_id === headSha)
-      );
 
-      if (alreadyReviewedSha) {
-        console.log(`::notice title=Deep Review Deduplicated::Existing Deep Review comment already covers head commit ${headSha}.`);
-      } else {
-        await ghApi(`/pulls/${PR_NUMBER}/reviews`, {
-          method: "POST",
-          body: JSON.stringify({
-            event: "COMMENT",
-            body,
-            comments: inlineComments
-          })
+      if (REVIEW_REPORT_PATH) {
+        fs.writeFileSync(
+          REVIEW_REPORT_PATH,
+          JSON.stringify(
+            {
+              prNumber: Number(PR_NUMBER),
+              headSha,
+              body,
+              comments: inlineComments
+            },
+            null,
+            2
+          )
+        );
+      }
+
+      if (POST_REVIEW) {
+        const posted = await publishReviewPayload({
+          prNumber: Number(PR_NUMBER),
+          headSha,
+          body,
+          comments: inlineComments
         });
+        if (posted) {
+          inlinePosted = inlineComments.length;
+        }
+      } else {
         inlinePosted = inlineComments.length;
       }
     } catch (err) {
