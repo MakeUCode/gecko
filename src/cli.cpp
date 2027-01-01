@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cstddef>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -29,6 +30,41 @@ bool parse_positive_int(const std::string& text, int& out_value) {
     } catch (const std::out_of_range&) {
         return false;
     }
+}
+
+bool parse_duration_seconds(const std::string& text, int& out_seconds) {
+    if (text.size() < 2) {
+        return false;
+    }
+    const char unit = text.back();
+    long long multiplier = 0;
+    if (unit == 's' || unit == 'S') {
+        multiplier = 1;
+    } else if (unit == 'm' || unit == 'M') {
+        multiplier = 60;
+    } else {
+        return false;
+    }
+
+    long long value = 0;
+    const long long max_value = std::numeric_limits<int>::max() / multiplier;
+    for (std::size_t i = 0; i + 1 < text.size(); ++i) {
+        const unsigned char ch = static_cast<unsigned char>(text[i]);
+        if (!std::isdigit(ch)) {
+            return false;
+        }
+        const long long digit = ch - '0';
+        if (value > (max_value - digit) / 10) {
+            return false;
+        }
+        value = value * 10 + digit;
+    }
+
+    if (value <= 0) {
+        return false;
+    }
+    out_seconds = static_cast<int>(value * multiplier);
+    return true;
 }
 
 std::string to_upper(std::string s) {
@@ -113,6 +149,8 @@ CliResult parse_cli(int argc, char* argv[]) {
     }
 
     bool method_explicitly_set = false;
+    bool requests_explicitly_set = false;
+    bool duration_explicitly_set = false;
     int start_index = 2;
 
     if (config.auto_mode && argc > 2 && argv[2][0] != '-') {
@@ -140,6 +178,13 @@ CliResult parse_cli(int argc, char* argv[]) {
             if (!next_value(raw) || !parse_positive_int(raw, config.requests)) {
                 return make_error("--requests must be a positive integer.");
             }
+            requests_explicitly_set = true;
+        } else if (flag == "--duration" || flag == "-D") {
+            std::string raw;
+            if (!next_value(raw) || !parse_duration_seconds(raw, config.duration_seconds)) {
+                return make_error("--duration must be a positive integer followed by 's' or 'm' (e.g. 15s, 2m).");
+            }
+            duration_explicitly_set = true;
         } else if (flag == "--concurrency" || flag == "-c") {
             std::string raw;
             if (!next_value(raw) || !parse_positive_int(raw, config.concurrency)) {
@@ -178,6 +223,9 @@ CliResult parse_cli(int argc, char* argv[]) {
         }
     }
 
+    if (requests_explicitly_set && duration_explicitly_set) {
+        return make_error("Cannot combine --requests and --duration; specify one mode.");
+    }
     if (config.auto_mode && config.url.starts_with('/')) {
         if (config.url.starts_with("//")) {
             return make_error("Auto-detection requires a path starting with a single '/', such as /api/health.");
@@ -208,6 +256,7 @@ void print_help() {
               << "Options:\n"
               << "  -u, --url <URL>            Target URL to test (required for 'run')\n"
               << "  -n, --requests <N>         Total number of requests (default: 1, or 1000 for 'auto')\n"
+              << "  -D, --duration <TIME>      Fixed test duration with 's' or 'm' unit (e.g. 15s, 2m)\n"
               << "  -c, --concurrency <N>      Max concurrent requests in flight (default: 1, or 20 for 'auto')\n"
               << "  -t, --timeout <SECONDS>    Request timeout in seconds (default: 10, or 5 for 'auto')\n"
               << "  -X, --method <GET|POST>    HTTP method (default: GET, or POST if --body set)\n"
