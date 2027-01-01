@@ -115,7 +115,7 @@ bool poll_readable(SocketHandle sock, int timeout_ms) noexcept {
 void set_socket_recv_timeout(SocketHandle sock, int timeout_ms) noexcept {
     timeval tv{};
     tv.tv_sec = timeout_ms / 1000;
-    tv.tv_usec = (timeout_ms % 1000) * 1000;
+    tv.tv_usec = static_cast<decltype(tv.tv_usec)>(timeout_ms % 1000) * static_cast<decltype(tv.tv_usec)>(1000);
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 }
 
@@ -134,13 +134,6 @@ bool send_all(SocketHandle sock, std::string_view data) noexcept {
     }
     return true;
 }
-
-struct WsaGuard {
-    WsaGuard() = default;
-    ~WsaGuard() = default;
-    WsaGuard(const WsaGuard&) = delete;
-    WsaGuard& operator=(const WsaGuard&) = delete;
-};
 #endif
 
 class SocketGuard {
@@ -597,8 +590,9 @@ int main() {
     try {
 #ifndef _WIN32
         std::signal(SIGPIPE, SIG_IGN);
-#endif
+#else
         WsaGuard wsa_guard;
+#endif
         gecko::CurlGlobal curl_global;
 
         LocalHttpServer server;
