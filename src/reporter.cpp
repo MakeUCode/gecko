@@ -309,15 +309,18 @@ std::string format_progress_line(int completed,
                                  int errors,
                                  double elapsed_sec,
                                  std::size_t tick,
-                                 bool use_color) {
+                                 bool use_color,
+                                 int duration_seconds) {
     constexpr std::array<const char*, 10> kSpinner{{
         "\xE2\xA0\x8B", "\xE2\xA0\x99", "\xE2\xA0\xB9", "\xE2\xA0\xB8", "\xE2\xA0\xBC",
         "\xE2\xA0\xB4", "\xE2\xA0\xA6", "\xE2\xA0\xA7", "\xE2\xA0\x87", "\xE2\xA0\x8F"
     }};
 
+    const bool timed_mode = (duration_seconds > 0);
     const int safe_total = std::max(1, total);
-    const int clamped_completed = std::clamp(completed, 0, safe_total);
-    const double ratio = static_cast<double>(clamped_completed) / static_cast<double>(safe_total);
+    const int clamped_completed = timed_mode ? std::max(0, completed) : std::clamp(completed, 0, safe_total);
+    const double target_sec = static_cast<double>(std::max(1, duration_seconds));
+    const double ratio = timed_mode ? std::clamp(elapsed_sec / target_sec, 0.0, 1.0) : static_cast<double>(clamped_completed) / static_cast<double>(safe_total);
     const double pct = ratio * 100.0;
     const double rps = (elapsed_sec > 0.0) ? (static_cast<double>(clamped_completed) / elapsed_sec) : 0.0;
 
@@ -341,7 +344,11 @@ std::string format_progress_line(int completed,
         }
         oss << "\033[0m\033[38;5;242m]\033[0m ";
         oss << "\033[1;38;2;190;226;128m" << std::setw(5) << pct << "%\033[0m ";
-        oss << clamped_completed << "/" << safe_total << " req ";
+        if (timed_mode) {
+            oss << elapsed_sec << "s/" << target_sec << "s (" << clamped_completed << " req) ";
+        } else {
+            oss << clamped_completed << "/" << safe_total << " req ";
+        }
         oss << "\033[38;5;240m\xE2\x94\x82\033[0m ";
         oss << "\033[38;2;111;191;92m" << rps << " req/s\033[0m ";
         oss << "\033[38;5;240m\xE2\x94\x82\033[0m ";
@@ -350,23 +357,39 @@ std::string format_progress_line(int completed,
         } else {
             oss << "\033[91m" << errors << " err\033[0m";
         }
-        oss << " \033[38;5;240m\xE2\x94\x82\033[0m \033[38;5;246m" << elapsed_sec << "s";
-        if (clamped_completed > 0 && clamped_completed < safe_total && rps > 0.0) {
-            const double eta = static_cast<double>(safe_total - clamped_completed) / rps;
-            oss << " (eta " << eta << "s)";
+        if (timed_mode) {
+            const double remaining = std::max(0.0, target_sec - elapsed_sec);
+            if (remaining > 0.0) {
+                oss << " \033[38;5;240m\xE2\x94\x82\033[0m \033[38;5;246mrem " << remaining << "s\033[0m";
+            }
+        } else {
+            oss << " \033[38;5;240m\xE2\x94\x82\033[0m \033[38;5;246m" << elapsed_sec << "s";
+            if (clamped_completed > 0 && clamped_completed < safe_total && rps > 0.0) {
+                const double eta = static_cast<double>(safe_total - clamped_completed) / rps;
+                oss << " (eta " << eta << "s)";
+            }
+            oss << "\033[0m";
         }
-        oss << "\033[0m";
     } else {
         oss << "[" << std::string(static_cast<std::size_t>(filled), '#')
             << std::string(static_cast<std::size_t>(kBarWidth - filled), '.') << "] "
-            << std::setw(5) << pct << "% "
-            << clamped_completed << "/" << safe_total << " req | "
-            << rps << " req/s | "
-            << errors << " err | "
-            << elapsed_sec << "s";
-        if (clamped_completed > 0 && clamped_completed < safe_total && rps > 0.0) {
-            const double eta = static_cast<double>(safe_total - clamped_completed) / rps;
-            oss << " (eta " << eta << "s)";
+            << std::setw(5) << pct << "% ";
+        if (timed_mode) {
+            oss << elapsed_sec << "s/" << target_sec << "s (" << clamped_completed << " req) | ";
+        } else {
+            oss << clamped_completed << "/" << safe_total << " req | ";
+        }
+        oss << rps << " req/s | "
+            << errors << " err | ";
+        if (timed_mode) {
+            const double remaining = std::max(0.0, target_sec - elapsed_sec);
+            oss << "rem " << remaining << "s";
+        } else {
+            oss << elapsed_sec << "s";
+            if (clamped_completed > 0 && clamped_completed < safe_total && rps > 0.0) {
+                const double eta = static_cast<double>(safe_total - clamped_completed) / rps;
+                oss << " (eta " << eta << "s)";
+            }
         }
     }
 
@@ -397,15 +420,22 @@ void print_report(const Config& config, const Metrics& metrics) {
     std::cout << std::fixed << std::setprecision(2);
     std::cout << bold << "=== Load Test Configuration ===" << reset << '\n'
               << "  Target URL:      " << cyan << config.url << reset << '\n'
-              << "  HTTP Method:     " << config.method << '\n'
-              << "  Total Requests:  " << config.requests << '\n'
-              << "  Concurrency:     " << config.concurrency << '\n'
+              << "  HTTP Method:     " << config.method << '\n';
+    if (config.duration_seconds > 0) {
+        std::cout << "  Target Duration: " << config.duration_seconds << " s\n";
+    } else {
+        std::cout << "  Total Requests:  " << config.requests << '\n';
+    }
+    std::cout << "  Concurrency:     " << config.concurrency << '\n'
               << "  Timeout:         " << config.timeout_seconds << " s\n\n";
 
     const char* err_color = (metrics.failed_requests == 0) ? green : red;
 
-    std::cout << bold << "=== Execution Summary ===" << reset << '\n'
-              << "  Total Duration:  " << metrics.total_duration_sec << " s\n"
+    std::cout << bold << "=== Execution Summary ===" << reset << '\n';
+    if (config.duration_seconds > 0) {
+        std::cout << "  Total Requests:  " << metrics.total_requests << '\n';
+    }
+    std::cout << "  Total Duration:  " << metrics.total_duration_sec << " s\n"
               << "  Throughput:      " << green << metrics.requests_per_sec << " req/s" << reset << '\n'
               << "  Successful:      " << green << metrics.successful_requests << reset << '\n'
               << "  Failed:          " << err_color << metrics.failed_requests << reset

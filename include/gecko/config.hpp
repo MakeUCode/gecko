@@ -11,6 +11,7 @@ struct Config {
     std::string body;
     std::vector<std::string> headers;
     int requests = 1;
+    int duration_seconds = 0;
     int concurrency = 1;
     int timeout_seconds = 10;
     bool auto_mode = false;
