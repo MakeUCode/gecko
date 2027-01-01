@@ -320,9 +320,7 @@ std::string format_progress_line(int completed,
     const int safe_total = std::max(1, total);
     const int clamped_completed = timed_mode ? std::max(0, completed) : std::clamp(completed, 0, safe_total);
     const double target_sec = static_cast<double>(std::max(1, duration_seconds));
-    const double ratio = timed_mode
-        ? std::clamp(elapsed_sec / target_sec, 0.0, 1.0)
-        : static_cast<double>(clamped_completed) / static_cast<double>(safe_total);
+    const double ratio = timed_mode ? std::clamp(elapsed_sec / target_sec, 0.0, 1.0) : static_cast<double>(clamped_completed) / static_cast<double>(safe_total);
     const double pct = ratio * 100.0;
     const double rps = (elapsed_sec > 0.0) ? (static_cast<double>(clamped_completed) / elapsed_sec) : 0.0;
 

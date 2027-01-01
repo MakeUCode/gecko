@@ -72,9 +72,7 @@ LoadTestOutput run_load_test(const Config& config) {
     }
     CursorHideGuard cursor_guard(show_progress);
 
-    const int worker_count = timed_mode
-        ? std::max(1, config.concurrency)
-        : std::min(config.concurrency, config.requests);
+    const int worker_count = timed_mode ? std::max(1, config.concurrency) : std::min(config.concurrency, config.requests);
     std::vector<std::thread> workers;
     workers.reserve(static_cast<std::size_t>(worker_count));
 
