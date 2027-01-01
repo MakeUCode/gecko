@@ -122,6 +122,17 @@ Reporter (reporter) ◀─ Metrics (metrics) ◀─ HTTP Client (http_client)
 
 ---
 
+## Measurement Notes & Limitations
+
+- **Timing & Percentiles:** Each request's latency is timed around `curl_easy_perform()` using `std::chrono::steady_clock` (`src/http_client.cpp`). All `RequestResult` entries for the run are kept in memory, and `P50`, `P95`, and `P99` are computed with deterministic nearest-rank percentiles (`ceil((p / 100.0) * N)`) over the sorted latencies (`src/metrics.cpp`). Throughput (`req/s`) divides total completed requests by the worker pool's total wall-clock duration.
+- **Execution Model:** Each run spawns `min(concurrency, requests)` worker threads, and each worker owns a single synchronous `libcurl` easy handle (`CURL*`) with RAII cleanup (`src/load_test.cpp`). Workers claim request indices via lock-free `std::atomic::fetch_add` in a closed loop, so `--concurrency` caps active in-flight synchronous requests rather than enforcing a fixed arrival rate. Response bodies are discarded as they arrive (`discard_response_body`).
+- **Live Progress Sampling:** When rendered on a TTY, the live progress line refreshes every 80 ms from atomic `completed_requests` and `error_requests` counters without adding a lock on worker threads.
+- **Error Classification:** Both transport errors (such as timeouts or connection failures) and HTTP responses with status `>= 400` count toward total failed requests and error rate.
+- **Host & OS Bounds:** Single-machine loopback runs share client and server CPU as well as OS ephemeral TCP ports (`TIME_WAIT`). Prefer `127.0.0.1` over `localhost` on Windows to avoid IPv6 (`::1`) fallback delays (`gecko auto` probes `127.0.0.1`). Passing local loopback tests does not establish production readiness under real network, TLS, or database contention.
+- **Current CLI Scope:** Only fixed request counts (`--requests` / `-n`) are supported on `main`; a `--duration` / `-D` mode is not implemented in `src/cli.cpp`.
+
+---
+
 ## Responsible Load Testing
 
 Use Gecko **only** on applications, APIs, and servers that you own or have explicit written authorization to test. Load testing generates concentrated network and CPU load on both the client machine and target service.
