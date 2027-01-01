@@ -29,7 +29,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Checkout PR head on manual dispatch
         if: github.event_name == 'workflow_dispatch' && inputs.pr_number != ''
@@ -38,7 +38,7 @@ jobs:
           git checkout "pr-${{ inputs.pr_number }}"
 
       - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -54,4 +54,15 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
           MAX_REVIEW_FILES: "50"
           MAX_INLINE_COMMENTS: "25"
+          REVIEW_REPORT_PATH: "deep-review-report.json"
+          POST_REVIEW: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
         run: node .github/scripts/deep-review.mjs
+
+      - name: Upload Deep Review Report Artifact
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deep-review-report
+          path: deep-review-report.json
+          if-no-files-found: ignore
+          retention-days: 3
