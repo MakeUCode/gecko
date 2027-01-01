@@ -584,6 +584,27 @@ void test_preflight_diagnostics(const LocalHttpServer& server) {
     }
 }
 
+void test_duration_mode_load_test(const LocalHttpServer& server) {
+    gecko::Config cfg;
+    cfg.url = server.url("/ok");
+    cfg.method = "GET";
+    cfg.duration_seconds = 1;
+    cfg.concurrency = 4;
+    cfg.timeout_seconds = 5;
+
+    const int before_hits = server.ok_hits();
+    const gecko::LoadTestOutput output = gecko::run_load_test(cfg);
+    const gecko::Metrics metrics = gecko::calculate_metrics(output.results, output.total_duration);
+    const int delta_hits = server.ok_hits() - before_hits;
+
+    GECKO_CHECK(delta_hits > 0);
+    GECKO_CHECK(metrics.total_requests == delta_hits);
+    GECKO_CHECK(metrics.successful_requests == delta_hits);
+    GECKO_CHECK(metrics.failed_requests == 0);
+    GECKO_CHECK(metrics.status_counts.at(200) == delta_hits);
+    GECKO_CHECK(output.total_duration.count() >= 0.9);
+}
+
 } // namespace
 
 int main() {
@@ -601,6 +622,7 @@ int main() {
         test_http_5xx_counted_as_http_errors(server);
         test_timeout_enforcement(server);
         test_preflight_diagnostics(server);
+        test_duration_mode_load_test(server);
         server.stop();
 
         std::cout << "All Gecko integration tests passed.\n";

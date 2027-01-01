@@ -52,8 +52,11 @@ RequestResult preflight_check(const Config& config) {
 LoadTestOutput run_load_test(const Config& config) {
     CurlGlobal curl_global;
 
+    const bool timed_mode = (config.duration_seconds > 0);
     LoadTestOutput output;
-    output.results.reserve(static_cast<std::size_t>(config.requests));
+    if (!timed_mode) {
+        output.results.reserve(static_cast<std::size_t>(config.requests));
+    }
 
     std::atomic<int> next_request{0};
     std::atomic<int> completed_requests{0};
@@ -69,11 +72,14 @@ LoadTestOutput run_load_test(const Config& config) {
     }
     CursorHideGuard cursor_guard(show_progress);
 
-    const int worker_count = std::min(config.concurrency, config.requests);
+    const int worker_count = timed_mode
+        ? std::max(1, config.concurrency)
+        : std::min(config.concurrency, config.requests);
     std::vector<std::thread> workers;
     workers.reserve(static_cast<std::size_t>(worker_count));
 
     const auto test_start = std::chrono::steady_clock::now();
+    const auto deadline = test_start + std::chrono::seconds(config.duration_seconds);
 
     std::thread progress_thread;
     if (show_progress) {
@@ -86,7 +92,7 @@ LoadTestOutput run_load_test(const Config& config) {
                 const int done = completed_requests.load(std::memory_order_relaxed);
                 const int errs = error_requests.load(std::memory_order_relaxed);
                 std::cout << "\r\033[2K"
-                          << format_progress_line(done, config.requests, errs, elapsed, tick++, true)
+                          << format_progress_line(done, config.requests, errs, elapsed, tick++, true, config.duration_seconds)
                           << std::flush;
                 progress_cv.wait_for(lock, std::chrono::milliseconds(80), [&]() {
                     return finished.load(std::memory_order_acquire);
@@ -102,9 +108,15 @@ LoadTestOutput run_load_test(const Config& config) {
             std::vector<RequestResult> local_results;
 
             while (true) {
-                const int idx = next_request.fetch_add(1, std::memory_order_relaxed);
-                if (idx >= config.requests) {
-                    break;
+                if (timed_mode) {
+                    if (std::chrono::steady_clock::now() >= deadline) {
+                        break;
+                    }
+                } else {
+                    const int idx = next_request.fetch_add(1, std::memory_order_relaxed);
+                    if (idx >= config.requests) {
+                        break;
+                    }
                 }
                 const RequestResult res = client.send(config);
                 completed_requests.fetch_add(1, std::memory_order_relaxed);

@@ -201,6 +201,36 @@ void test_cli_parsing() {
         assert(res.config.requests == 1000);
         assert(res.config.concurrency == 20);
     }
+    {
+        const auto res = run_cli({"gecko", "run", "-u", "http://localhost:8000", "--duration", "15s"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.duration_seconds == 15);
+    }
+    {
+        const auto res = run_cli({"gecko", "run", "-u", "http://localhost:8000", "-D", "2m"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.duration_seconds == 120);
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "--duration", "5s"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.auto_mode);
+        assert(res.config.duration_seconds == 5);
+        assert(res.config.concurrency == 20);
+        assert(res.config.timeout_seconds == 5);
+    }
+    {
+        const auto res = run_cli({"gecko", "run", "-u", "http://localhost:8000", "-n", "10", "-D", "5s"});
+        assert(res.action == gecko::CliAction::Error);
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "-n", "10", "--duration", "5s"});
+        assert(res.action == gecko::CliAction::Error);
+    }
+    for (const std::string& bad : {"0s", "0m", "-5s", "+5s", "15", "15ms", "abc", "s", "999999999m"}) {
+        const auto res = run_cli({"gecko", "run", "-u", "http://localhost:8000", "--duration", bad});
+        assert(res.action == gecko::CliAction::Error);
+    }
 }
 
 void test_auto_url_joining() {
@@ -251,6 +281,13 @@ void test_progress_line_formatting() {
         assert(done.find("0 err") != std::string::npos);
         assert(done.find("eta") == std::string::npos);
         assert(done.find("\033[") != std::string::npos);
+    }
+    {
+        const std::string timed = gecko::format_progress_line(420, 1, 1, 5.0, 0, false, 10);
+        assert(timed.find("50.0%") != std::string::npos);
+        assert(timed.find("5.0s/10.0s (420 req)") != std::string::npos);
+        assert(timed.find("84.0 req/s") != std::string::npos);
+        assert(timed.find("rem 5.0s") != std::string::npos);
     }
 }
 

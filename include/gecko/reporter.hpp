@@ -29,7 +29,8 @@ std::string format_progress_line(int completed,
                                  int errors,
                                  double elapsed_sec,
                                  std::size_t tick,
-                                 bool use_color = true);
+                                 bool use_color = true,
+                                 int duration_seconds = 0);
 
 void clear_progress_line();
 
