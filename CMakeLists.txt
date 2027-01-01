@@ -32,6 +32,8 @@ if(NOT CURL_FOUND)
     FetchContent_MakeAvailable(curl)
 endif()
 
+find_package(Threads REQUIRED)
+
 add_executable(gecko
     src/main.cpp
     src/cli.cpp
@@ -42,7 +44,7 @@ add_executable(gecko
 )
 
 target_include_directories(gecko PRIVATE include)
-target_link_libraries(gecko PRIVATE CURL::libcurl)
+target_link_libraries(gecko PRIVATE CURL::libcurl Threads::Threads)
 
 install(TARGETS gecko RUNTIME DESTINATION bin)
 
@@ -55,3 +57,18 @@ add_executable(metrics_tests
 )
 target_include_directories(metrics_tests PRIVATE include)
 add_test(NAME metrics_tests COMMAND metrics_tests)
+
+add_executable(integration_tests
+    tests/integration_tests.cpp
+    src/cli.cpp
+    src/http_client.cpp
+    src/load_test.cpp
+    src/metrics.cpp
+    src/reporter.cpp
+)
+target_include_directories(integration_tests PRIVATE include)
+target_link_libraries(integration_tests PRIVATE CURL::libcurl Threads::Threads)
+if(WIN32)
+    target_link_libraries(integration_tests PRIVATE ws2_32)
+endif()
+add_test(NAME integration_tests COMMAND integration_tests)
