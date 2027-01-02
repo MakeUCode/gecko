@@ -146,15 +146,15 @@ void set_curl_error(RequestResult& result, CURLcode code) {
     result.success = false;
     result.error_message = curl_easy_strerror(code);
     switch (code) {
-        case CURLE_OPERATION_TIMEDOUT:
-            result.error_kind = RequestErrorKind::Timeout;
-            break;
-        case CURLE_COULDNT_CONNECT:
-            result.error_kind = RequestErrorKind::Connection;
-            break;
-        default:
-            result.error_kind = RequestErrorKind::Other;
-            break;
+    case CURLE_OPERATION_TIMEDOUT:
+        result.error_kind = RequestErrorKind::Timeout;
+        break;
+    case CURLE_COULDNT_CONNECT:
+        result.error_kind = RequestErrorKind::Connection;
+        break;
+    default:
+        result.error_kind = RequestErrorKind::Other;
+        break;
     }
 }
 
