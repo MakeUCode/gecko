@@ -7,8 +7,6 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
-#include <cmath>
-#include <limits>
 #include <iostream>
 #include <mutex>
 #include <thread>
@@ -61,7 +59,7 @@ LoadTestOutput run_load_test(const Config& config) {
     std::atomic<int> completed_requests{0};
     std::atomic<int> error_requests{0};
     std::atomic<int> in_flight{0};
-    std::atomic<int> latest_latency_ms{0};
+    std::atomic<long long> latest_latency_us{0};
     std::atomic<bool> finished{false};
     std::mutex results_mutex;
     std::mutex progress_mutex;
@@ -84,7 +82,7 @@ LoadTestOutput run_load_test(const Config& config) {
         progress_thread = std::thread([&]() {
             std::size_t tick = 0;
             int last_completed = 0;
-            std::vector<int> recent_latency;
+            std::vector<long long> recent_latency;
             std::unique_lock<std::mutex> lock(progress_mutex);
             while (!finished.load(std::memory_order_acquire)) {
                 const auto now = std::chrono::steady_clock::now();
@@ -94,7 +92,7 @@ LoadTestOutput run_load_test(const Config& config) {
                     if (recent_latency.size() == 12) {
                         recent_latency.erase(recent_latency.begin());
                     }
-                    recent_latency.push_back(latest_latency_ms.load(std::memory_order_relaxed));
+                    recent_latency.push_back(latest_latency_us.load(std::memory_order_relaxed));
                     last_completed = done;
                 }
                 const int errs = error_requests.load(std::memory_order_relaxed);
@@ -126,9 +124,8 @@ LoadTestOutput run_load_test(const Config& config) {
                 }
                 const RequestResult res = client.send(config);
                 if (show_progress) {
-                    const auto ms = std::clamp(res.latency.count(), 0.0,
-                                               static_cast<double>(std::numeric_limits<int>::max()));
-                    latest_latency_ms.store(static_cast<int>(std::round(ms)), std::memory_order_relaxed);
+                    const auto us = std::chrono::round<std::chrono::microseconds>(res.latency).count();
+                    latest_latency_us.store(std::max(0LL, static_cast<long long>(us)), std::memory_order_relaxed);
                     in_flight.fetch_sub(1, std::memory_order_relaxed);
                 }
                 completed_requests.fetch_add(1, std::memory_order_release);

@@ -214,7 +214,7 @@ void print_help() {
               << "  -t, --timeout <SECONDS>    Request timeout in seconds (default: 10, or 5 for 'auto')\n"
               << "  -X, --method <GET|POST>    HTTP method (default: GET, or POST if --body set)\n"
               << "  -d, --body <DATA>          HTTP request body payload (e.g. JSON)\n"
-              << "  -q, --quiet               Suppress live progress (keep the final report)\n"
+              << "  -q, --quiet                Suppress live progress (keep the final report)\n"
               << "  -H, --header <Key:Value>   Custom HTTP header (may be specified multiple times)\n";
 }
 
