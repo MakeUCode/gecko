@@ -202,6 +202,36 @@ void test_cli_parsing() {
         assert(res.config.requests == 1000);
         assert(res.config.concurrency == 20);
     }
+    {
+        const auto res = run_cli({"gecko", "run", "-u", "http://localhost:8000", "--duration", "15s"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.duration_seconds == 15);
+    }
+    {
+        const auto res = run_cli({"gecko", "run", "-u", "http://localhost:8000", "-D", "2m"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.duration_seconds == 120);
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "--duration", "5s"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.auto_mode);
+        assert(res.config.duration_seconds == 5);
+        assert(res.config.concurrency == 20);
+        assert(res.config.timeout_seconds == 5);
+    }
+    {
+        const auto res = run_cli({"gecko", "run", "-u", "http://localhost:8000", "-n", "10", "-D", "5s"});
+        assert(res.action == gecko::CliAction::Error);
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "-n", "10", "--duration", "5s"});
+        assert(res.action == gecko::CliAction::Error);
+    }
+    for (const std::string& bad : {"0s", "0m", "-5s", "+5s", "15", "15ms", "abc", "s", "999999999m"}) {
+        const auto res = run_cli({"gecko", "run", "-u", "http://localhost:8000", "--duration", bad});
+        assert(res.action == gecko::CliAction::Error);
+    }
 }
 
 void test_auto_url_joining() {
@@ -245,14 +275,14 @@ void test_progress_line_formatting() {
         const std::array<long long, 3> samples{0, 4, 8};
         assert(gecko::format_latency_sparkline(samples, false) == "158");
         assert(gecko::format_latency_sparkline(samples, true) == "\xE2\x96\x81\xE2\x96\x85\xE2\x96\x88");
-        const auto full = gecko::format_progress_line(5, 10, 1, 1, 0, false, 2, 4, samples, 160);
+        const auto full = gecko::format_progress_line(5, 10, 1, 1, 0, false, 0, 2, 4, samples, 160);
         assert(full.find("2/4 active") != std::string::npos);
         assert(full.find("latency 158") != std::string::npos);
-        const auto compact = gecko::format_progress_line(5, 10, 1, 1, 0, false, 2, 4, samples, 80);
+        const auto compact = gecko::format_progress_line(5, 10, 1, 1, 0, false, 0, 2, 4, samples, 80);
         assert(compact.size() < 80 && compact.find("latency 158") != std::string::npos);
         const std::array<long long, 12> window{200, 550, 900, 450, 200, 550, 900, 450, 200, 550, 900, 450};
         for (const int width : {80, 100}) {
-            const auto colored = gecko::format_progress_line(500, 1000, 2, 2.5, 0, true, 20, 20, window, width);
+            const auto colored = gecko::format_progress_line(500, 1000, 2, 2.5, 0, true, 0, 20, 20, window, width);
             assert(colored.find('\033') != std::string::npos);
             assert(colored.find("\xE2\x96\x88") != std::string::npos);
             assert(colored.find("500/1000 req") != std::string::npos);
@@ -271,7 +301,7 @@ void test_progress_line_formatting() {
         const std::array<long long, 3> submillisecond{200, 550, 900};
         assert(gecko::format_latency_sparkline(submillisecond, false) == "358");
         for (int width = 1; width <= 40; ++width) {
-            const auto narrow = gecko::format_progress_line(5, 10, 1, 1, 0, true, 2, 4, samples, width);
+            const auto narrow = gecko::format_progress_line(5, 10, 1, 1, 0, true, 0, 2, 4, samples, width);
             assert(narrow.size() < static_cast<std::size_t>(width));
             assert(narrow.find('\033') == std::string::npos);
         }
@@ -292,6 +322,40 @@ void test_progress_line_formatting() {
         assert(done.find("0 err") != std::string::npos);
         assert(done.find("eta") == std::string::npos);
         assert(done.find("\033[") != std::string::npos);
+    }
+    {
+        const std::string timed = gecko::format_progress_line(420, 1, 1, 5.0, 0, false, 10);
+        assert(timed.find("50.0%") != std::string::npos);
+        assert(timed.find("5.0s/10.0s (420 req)") != std::string::npos);
+        assert(timed.find("84.0 req/s") != std::string::npos);
+        assert(timed.find("rem 5.0s") != std::string::npos);
+        const std::array<long long, 12> samples{200, 550, 900, 450, 200, 550, 900, 450, 200, 550, 900, 450};
+        for (const int width : {80, 100}) {
+            const auto colored = gecko::format_progress_line(420, 1, 1, 5.0, 0, true, 10, 3, 4, samples, width);
+            assert(colored.find("\033[") != std::string::npos);
+            assert(colored.find("50.0%") != std::string::npos);
+            assert(colored.find("5.0s/10.0s (420 req)") != std::string::npos);
+            assert(colored.find("latency") != std::string::npos);
+            std::size_t cells = 0;
+            for (std::size_t i = 0; i < colored.size(); ++i) {
+                if (colored[i] == '\033') {
+                    i = colored.find('m', i);
+                    assert(i != std::string::npos);
+                } else if ((static_cast<unsigned char>(colored[i]) & 0xc0U) != 0x80U) {
+                    ++cells;
+                }
+            }
+            assert(cells < static_cast<std::size_t>(width));
+        }
+        const auto finished = gecko::format_progress_line(900, 1, 0, 11.0, 0, false, 10);
+        assert(finished.find("100.0%") != std::string::npos);
+        assert(finished.find("11.0s/10.0s (900 req)") != std::string::npos);
+        assert(finished.find("rem 0.0s") != std::string::npos);
+        for (int width = 1; width <= 40; ++width) {
+            const auto narrow = gecko::format_progress_line(420, 1, 1, 5.0, 0, true, 10, 3, 4, samples, width);
+            assert(narrow.size() < static_cast<std::size_t>(width));
+            assert(narrow.find('\033') == std::string::npos);
+        }
     }
 }
 
