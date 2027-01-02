@@ -54,6 +54,12 @@ gecko auto http://localhost:3000/api/health
 # Run 1,000 GET requests with 20 concurrent workers
 gecko run --url http://localhost:8000/api/users --requests 1000 --concurrency 20 --timeout 10
 
+# Run for a fixed duration (30 seconds) with 10 concurrent workers
+gecko run --url http://localhost:8000/api/users --duration 30s --concurrency 10 --timeout 5
+
+# Same, using the short flag and minute units (2 minutes)
+gecko run --url http://localhost:8000/api/users -D 2m -c 10 -t 5
+
 # Run 200 POST requests with a JSON body and custom Authorization header
 gecko run \
   --url http://localhost:8000/api/orders \
@@ -124,6 +130,17 @@ Reporter (reporter) ◀─ Metrics (metrics) ◀─ HTTP Client (http_client)
                                                 ▼
                                          RequestResult (request_result)
 ```
+
+---
+
+## Measurement Notes & Limitations
+
+- **Timing & Percentiles:** Each request's latency is timed around `curl_easy_perform()` using `std::chrono::steady_clock` (`src/http_client.cpp`). All `RequestResult` entries for the run are kept in memory, and `P50`, `P95`, and `P99` are computed with deterministic nearest-rank percentiles (`ceil((p / 100.0) * N)`) over the sorted latencies (`src/metrics.cpp`). Throughput (`req/s`) divides total completed requests by the worker pool's total wall-clock duration.
+- **Execution Model:** Each run spawns `min(concurrency, requests)` worker threads, and each worker owns a single synchronous `libcurl` easy handle (`CURL*`) with RAII cleanup (`src/load_test.cpp`). Workers claim request indices via lock-free `std::atomic::fetch_add` in a closed loop, so `--concurrency` caps active in-flight synchronous requests rather than enforcing a fixed arrival rate. Response bodies are discarded as they arrive (`discard_response_body`). When `--duration` / `-D` is set, the run spawns `max(1, concurrency)` workers that keep sending requests until a `std::chrono::steady_clock` deadline, and requests already in flight when the deadline is reached are not cut off: they complete normally within the per-request `--timeout`.
+- **Live Progress Sampling:** When rendered on a TTY, the live progress line refreshes every 80 ms from atomic `completed_requests` and `error_requests` counters without adding a lock on worker threads. In `--duration` mode it reports elapsed time against the target duration (plus remaining time) instead of completed/total requests.
+- **Error Classification:** Both transport errors (such as timeouts or connection failures) and HTTP responses with status `>= 400` count toward total failed requests and error rate.
+- **Host & OS Bounds:** Single-machine loopback runs share client and server CPU as well as OS ephemeral TCP ports (`TIME_WAIT`). Prefer `127.0.0.1` over `localhost` on Windows to avoid IPv6 (`::1`) fallback delays (`gecko auto` probes `127.0.0.1`). Passing local loopback tests does not establish production readiness under real network, TLS, or database contention.
+- **Current CLI Scope:** Two run modes are implemented (`src/cli.cpp`, `src/load_test.cpp`): a fixed request count via `--requests` / `-n` (default: 1, or 1,000 for `auto`), and a fixed duration via `--duration` / `-D` as a positive integer with an `s` or `m` unit (e.g. `30s`, `2m`). The two are mutually exclusive: passing both `--requests` and `--duration` is rejected at argument parsing.
 
 ---
 
