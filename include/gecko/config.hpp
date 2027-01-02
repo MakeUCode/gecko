@@ -15,6 +15,7 @@ struct Config {
     int concurrency = 1;
     int timeout_seconds = 10;
     bool auto_mode = false;
+    bool follow_redirects = false;
     std::string auto_path = "/";
 };
 

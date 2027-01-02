@@ -42,6 +42,8 @@ Metrics calculate_metrics(const std::vector<RequestResult>& results,
 
     for (const auto& r : results) {
         latencies.push_back(r.latency.count());
+        metrics.total_redirects += r.redirect_count;
+        metrics.max_redirects = std::max(metrics.max_redirects, r.redirect_count);
 
         if (!r.success) {
             ++metrics.transport_errors;
@@ -51,6 +53,10 @@ Metrics calculate_metrics(const std::vector<RequestResult>& results,
             }
         } else {
             ++metrics.status_counts[r.status_code];
+            if (metrics.sample_effective_url.empty() && !r.effective_url.empty()) {
+                metrics.sample_effective_url = r.effective_url;
+                metrics.sample_final_status = r.status_code;
+            }
             if (r.status_code >= 400) {
                 ++metrics.http_errors;
                 ++metrics.failed_requests;
