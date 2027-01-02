@@ -1,7 +1,7 @@
 # Gecko
 
 [![npm version](https://img.shields.io/npm/v/gecko-mecko?logo=npm&logoColor=white&color=cb3837&label=gecko-mecko)](https://www.npmjs.com/package/gecko-mecko)
-[![GitHub release](https://img.shields.io/github/v/release/MakeUCode/gecko?logo=github&color=2e7d32)](https://github.com/MakeUCode/gecko/releases/tag/v0.1.0)
+[![GitHub release](https://img.shields.io/github/v/release/MakeUCode/gecko?logo=github&color=2e7d32)](https://github.com/MakeUCode/gecko/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ![Gecko CLI preview](docs/gecko-preview.png)
@@ -88,7 +88,7 @@ Install globally from source using npm (requires a CMake build first during loca
 npm install -g .
 ```
 
-Or once `v0.1.0` is published on npm:
+Or install directly from npm:
 
 ```bash
 npm install -g gecko-mecko
