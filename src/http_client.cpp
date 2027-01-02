@@ -164,7 +164,7 @@ void prepare_easy_handle(CURL* handle, const std::string& target_url, const std:
     curl_easy_setopt(handle, CURLOPT_TIMEOUT_MS, timeout_ms);
     curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT_MS, timeout_ms);
     curl_easy_setopt(handle, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(handle, CURLOPT_USERAGENT, "gecko/0.1.0");
+    curl_easy_setopt(handle, CURLOPT_USERAGENT, "gecko/0.2.0");
     curl_easy_setopt(handle, CURLOPT_WRITEFUNCTION, discard_response_body);
     curl_easy_setopt(handle, CURLOPT_UNRESTRICTED_AUTH, 0L);
 

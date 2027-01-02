@@ -11,7 +11,7 @@ async function run() {
   } catch (err) {
     console.error(`[gecko-mecko] ${err.message}`);
     console.error(
-      "Build locally with 'cmake -S . -B build && cmake --build build --config Release' or ensure the GitHub Release v0.1.0 is published."
+      "Build locally with 'cmake -S . -B build && cmake --build build --config Release' or ensure the GitHub Release v0.2.0 is published."
     );
     process.exit(1);
   }

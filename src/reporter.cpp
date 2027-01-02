@@ -284,7 +284,7 @@ void print_banner() {
         }
         if (y == 10) {
             std::cout << "  " << (use_color ? "\033[1;38;2;111;191;92m" : "")
-                      << "G E C K O   v0.1.0" << (use_color ? "\033[0m" : "");
+                      << "G E C K O   v0.2.0" << (use_color ? "\033[0m" : "");
         } else if (y == 12) {
             std::cout << "  " << (use_color ? "\033[38;2;190;226;128m" : "")
                       << "Measure what happens when your API gets busy." << (use_color ? "\033[0m" : "");

@@ -271,7 +271,7 @@ void print_help() {
 }
 
 void print_version() {
-    std::cout << "gecko 0.1.0\n";
+    std::cout << "gecko 0.2.0\n";
 }
 
 } // namespace gecko
