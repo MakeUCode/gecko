@@ -19,11 +19,13 @@ bool approx_equal(double a, double b, double eps = 1e-6) {
     return std::fabs(a - b) < eps;
 }
 
-gecko::RequestResult make_ok(long status, double ms) {
+gecko::RequestResult make_ok(long status, double ms, long redirects = 0, std::string effective_url = {}) {
     gecko::RequestResult r;
     r.status_code = status;
+    r.redirect_count = redirects;
     r.latency = std::chrono::duration<double, std::milli>(ms);
     r.success = true;
+    r.effective_url = std::move(effective_url);
     return r;
 }
 
@@ -231,6 +233,33 @@ void test_cli_parsing() {
     for (const std::string& bad : {"0s", "0m", "-5s", "+5s", "15", "15ms", "abc", "s", "999999999m"}) {
         const auto res = run_cli({"gecko", "run", "-u", "http://localhost:8000", "--duration", bad});
         assert(res.action == gecko::CliAction::Error);
+    }
+    {
+        const auto res = run_cli({"gecko", "run", "-u", "http://localhost:8000"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(!res.config.follow_redirects);
+    }
+    {
+        const auto res = run_cli({"gecko", "run", "-u", "http://localhost:8000", "--follow-redirects"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.follow_redirects);
+    }
+    {
+        const auto res = run_cli({"gecko", "auto", "-L"});
+        assert(res.action == gecko::CliAction::Run);
+        assert(res.config.auto_mode);
+        assert(res.config.follow_redirects);
+    }
+    {
+        const std::vector<gecko::RequestResult> redirected = {
+            make_ok(200, 15.0, 2, "http://localhost:8000/final"),
+            make_ok(200, 25.0, 1, "http://localhost:8000/other"),
+        };
+        const auto m = gecko::calculate_metrics(redirected, std::chrono::duration<double>(1.0));
+        assert(m.total_redirects == 3);
+        assert(m.max_redirects == 2);
+        assert(m.sample_effective_url == "http://localhost:8000/final");
+        assert(m.sample_final_status == 200);
     }
 }
 

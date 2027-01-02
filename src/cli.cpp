@@ -197,6 +197,8 @@ CliResult parse_cli(int argc, char* argv[]) {
             }
         } else if (flag == "--quiet" || flag == "-q") {
             config.quiet = true;
+        } else if (flag == "--follow-redirects" || flag == "-L") {
+            config.follow_redirects = true;
         } else if (flag == "--method" || flag == "-X") {
             std::string raw;
             if (!next_value(raw)) {
@@ -264,7 +266,8 @@ void print_help() {
               << "  -X, --method <GET|POST>    HTTP method (default: GET, or POST if --body set)\n"
               << "  -d, --body <DATA>          HTTP request body payload (e.g. JSON)\n"
               << "  -q, --quiet                Suppress live progress (keep the final report)\n"
-              << "  -H, --header <Key:Value>   Custom HTTP header (may be specified multiple times)\n";
+              << "  -H, --header <Key:Value>   Custom HTTP header (may be specified multiple times)\n"
+              << "  -L, --follow-redirects     Follow HTTP/HTTPS redirects (max 10 hops)\n";
 }
 
 void print_version() {

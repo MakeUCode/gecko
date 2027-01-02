@@ -28,6 +28,10 @@ struct Metrics {
     double error_rate_percent = 0.0;
 
     std::string sample_error;
+    long total_redirects = 0;
+    long max_redirects = 0;
+    std::string sample_effective_url;
+    long sample_final_status = 0;
     std::map<long, int> status_counts;
 };
 
