@@ -62,7 +62,12 @@ gecko run \
   --header "Authorization: Bearer secret-token" \
   --requests 200 \
   --concurrency 10
+
+# Follow HTTP/HTTPS redirects (max 10 hops) and measure full-chain latency
+gecko run --url http://localhost:3000/api/download --requests 10 --concurrency 2 --follow-redirects
 ```
+
+> **Redirect semantics:** Redirect following (`--follow-redirects` / `-L`) is **off by default** so `3xx` endpoints can be measured directly. When enabled, Gecko follows HTTP/HTTPS redirects up to 10 hops, includes the full redirect chain in request latency, preserves `POST` on `307`/`308` while switching `POST` to `GET` on `301`/`302`/`303`, and strips sensitive `Authorization` / `Proxy-Authorization` / `Cookie` headers on cross-origin redirects.
 
 ## Global / npm Installation
 

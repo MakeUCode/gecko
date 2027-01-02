@@ -366,6 +366,7 @@ class LocalHttpServer {
         std::string status_text = "Not Found";
         std::string resp_body = "not found";
         std::string content_type = "text/plain";
+        std::string location_header;
 
         if (path == "/ok") {
             ok_hits_.fetch_add(1, std::memory_order_acq_rel);
@@ -397,12 +398,55 @@ class LocalHttpServer {
             status_code = 200;
             status_text = "OK";
             resp_body = "delayed";
+        } else if (path == "/redir-rel") {
+            status_code = 302;
+            status_text = "Found";
+            resp_body = "redirecting";
+            location_header = "/ok";
+        } else if (path == "/redir-abs") {
+            status_code = 302;
+            status_text = "Found";
+            resp_body = "redirecting";
+            location_header = url("/ok");
+        } else if (path == "/redir-post-302") {
+            status_code = 302;
+            status_text = "Found";
+            resp_body = "redirecting";
+            location_header = "/echo";
+        } else if (path == "/redir-post-307") {
+            status_code = 307;
+            status_text = "Temporary Redirect";
+            resp_body = "redirecting";
+            location_header = "/echo";
+        } else if (path == "/redir-loop") {
+            status_code = 302;
+            status_text = "Found";
+            resp_body = "loop";
+            location_header = "/redir-loop";
+        } else if (path == "/redir-to-error") {
+            status_code = 302;
+            status_text = "Found";
+            resp_body = "redirecting";
+            location_header = "/error";
+        } else if (path == "/redir-same-auth") {
+            status_code = 302;
+            status_text = "Found";
+            resp_body = "redirecting";
+            location_header = "/echo";
+        } else if (path.starts_with("/redir-cross-host?target=")) {
+            status_code = 302;
+            status_text = "Found";
+            resp_body = "redirecting";
+            location_header = path.substr(std::string_view("/redir-cross-host?target=").size());
         }
 
         std::ostringstream resp;
         resp << "HTTP/1.1 " << status_code << ' ' << status_text << "\r\n"
-             << "Content-Type: " << content_type << "\r\n"
-             << "Content-Length: " << resp_body.size() << "\r\n"
+             << "Content-Type: " << content_type << "\r\n";
+        if (!location_header.empty()) {
+            resp << "Location: " << location_header << "\r\n";
+        }
+        resp << "Content-Length: " << resp_body.size() << "\r\n"
              << "Connection: close\r\n\r\n"
              << resp_body;
         send_all(client.get(), resp.str());
@@ -605,6 +649,178 @@ void test_duration_mode_load_test(const LocalHttpServer& server) {
     GECKO_CHECK(output.total_duration.count() >= 0.9);
 }
 
+void test_redirect_following(const LocalHttpServer& server) {
+    {
+        gecko::Config cfg;
+        cfg.url = server.url("/redir-rel");
+        cfg.requests = 2;
+        cfg.concurrency = 1;
+        cfg.timeout_seconds = 5;
+        cfg.follow_redirects = false;
+
+        const gecko::LoadTestOutput output = gecko::run_load_test(cfg);
+        GECKO_CHECK(output.results.size() == 2);
+        for (const auto& res : output.results) {
+            GECKO_CHECK(res.success);
+            GECKO_CHECK(res.status_code == 302);
+            GECKO_CHECK(res.redirect_count == 0);
+        }
+    }
+
+    {
+        gecko::Config cfg;
+        cfg.url = server.url("/redir-rel");
+        cfg.requests = 1;
+        cfg.concurrency = 1;
+        cfg.timeout_seconds = 5;
+        cfg.follow_redirects = true;
+
+        const gecko::LoadTestOutput output = gecko::run_load_test(cfg);
+        GECKO_CHECK(output.results.size() == 1);
+        GECKO_CHECK(output.results[0].success);
+        GECKO_CHECK(output.results[0].status_code == 200);
+        GECKO_CHECK(output.results[0].redirect_count == 1);
+        GECKO_CHECK(output.results[0].effective_url == server.url("/ok"));
+    }
+
+    {
+        gecko::Config cfg;
+        cfg.url = server.url("/redir-abs");
+        cfg.requests = 1;
+        cfg.concurrency = 1;
+        cfg.timeout_seconds = 5;
+        cfg.follow_redirects = true;
+
+        const gecko::LoadTestOutput output = gecko::run_load_test(cfg);
+        GECKO_CHECK(output.results.size() == 1);
+        GECKO_CHECK(output.results[0].success);
+        GECKO_CHECK(output.results[0].status_code == 200);
+        GECKO_CHECK(output.results[0].redirect_count == 1);
+        GECKO_CHECK(output.results[0].effective_url == server.url("/ok"));
+    }
+
+    {
+        const std::size_t before = server.recorded_echoes().size();
+        gecko::Config cfg;
+        cfg.url = server.url("/redir-post-302");
+        cfg.method = "POST";
+        cfg.body = R"({"step":"302"})";
+        cfg.requests = 1;
+        cfg.concurrency = 1;
+        cfg.timeout_seconds = 5;
+        cfg.follow_redirects = true;
+
+        const gecko::LoadTestOutput output = gecko::run_load_test(cfg);
+        GECKO_CHECK(output.results.size() == 1);
+        GECKO_CHECK(output.results[0].success);
+        GECKO_CHECK(output.results[0].status_code == 201);
+        GECKO_CHECK(output.results[0].redirect_count == 1);
+
+        const auto echoes = server.recorded_echoes();
+        GECKO_CHECK(echoes.size() == before + 1);
+        GECKO_CHECK(echoes.back().method == "GET");
+    }
+
+    {
+        const std::size_t before = server.recorded_echoes().size();
+        gecko::Config cfg;
+        cfg.url = server.url("/redir-post-307");
+        cfg.method = "POST";
+        cfg.body = R"({"step":"307"})";
+        cfg.requests = 1;
+        cfg.concurrency = 1;
+        cfg.timeout_seconds = 5;
+        cfg.follow_redirects = true;
+
+        const gecko::LoadTestOutput output = gecko::run_load_test(cfg);
+        GECKO_CHECK(output.results.size() == 1);
+        GECKO_CHECK(output.results[0].success);
+        GECKO_CHECK(output.results[0].status_code == 201);
+        GECKO_CHECK(output.results[0].redirect_count == 1);
+
+        const auto echoes = server.recorded_echoes();
+        GECKO_CHECK(echoes.size() == before + 1);
+        GECKO_CHECK(echoes.back().method == "POST");
+        GECKO_CHECK(echoes.back().body == R"({"step":"307"})");
+    }
+
+    {
+        gecko::Config cfg;
+        cfg.url = server.url("/redir-loop");
+        cfg.requests = 1;
+        cfg.concurrency = 1;
+        cfg.timeout_seconds = 5;
+        cfg.follow_redirects = true;
+
+        const gecko::LoadTestOutput output = gecko::run_load_test(cfg);
+        const gecko::Metrics metrics = gecko::calculate_metrics(output.results, output.total_duration);
+        GECKO_CHECK(output.results.size() == 1);
+        GECKO_CHECK(!output.results[0].success);
+        GECKO_CHECK(metrics.transport_errors == 1);
+    }
+
+    {
+        gecko::Config cfg;
+        cfg.url = server.url("/redir-to-error");
+        cfg.requests = 1;
+        cfg.concurrency = 1;
+        cfg.timeout_seconds = 5;
+        cfg.follow_redirects = true;
+
+        const gecko::LoadTestOutput output = gecko::run_load_test(cfg);
+        const gecko::Metrics metrics = gecko::calculate_metrics(output.results, output.total_duration);
+        GECKO_CHECK(output.results.size() == 1);
+        GECKO_CHECK(output.results[0].success);
+        GECKO_CHECK(output.results[0].status_code == 503);
+        GECKO_CHECK(metrics.http_errors == 1);
+        GECKO_CHECK(metrics.transport_errors == 0);
+    }
+
+    {
+        const std::size_t before = server.recorded_echoes().size();
+        gecko::Config cfg;
+        cfg.url = server.url("/redir-same-auth");
+        cfg.headers = {"Authorization: Bearer same-origin-secret"};
+        cfg.requests = 1;
+        cfg.concurrency = 1;
+        cfg.timeout_seconds = 5;
+        cfg.follow_redirects = true;
+
+        const gecko::LoadTestOutput output = gecko::run_load_test(cfg);
+        GECKO_CHECK(output.results.size() == 1);
+        GECKO_CHECK(output.results[0].success);
+        GECKO_CHECK(output.results[0].status_code == 201);
+        GECKO_CHECK(output.results[0].redirect_count == 1);
+
+        const auto echoes = server.recorded_echoes();
+        GECKO_CHECK(echoes.size() == before + 1);
+        GECKO_CHECK(echoes.back().headers.at("authorization") == "Bearer same-origin-secret");
+    }
+
+    {
+        LocalHttpServer target_server;
+        gecko::Config cfg;
+        cfg.url = server.url("/redir-cross-host?target=" + target_server.url("/echo"));
+        cfg.headers = {"Authorization: Bearer cross-origin-secret", "X-Trace: ok"};
+        cfg.requests = 1;
+        cfg.concurrency = 1;
+        cfg.timeout_seconds = 5;
+        cfg.follow_redirects = true;
+
+        const gecko::LoadTestOutput output = gecko::run_load_test(cfg);
+        GECKO_CHECK(output.results.size() == 1);
+        GECKO_CHECK(output.results[0].success);
+        GECKO_CHECK(output.results[0].status_code == 201);
+        GECKO_CHECK(output.results[0].redirect_count == 1);
+        GECKO_CHECK(output.results[0].effective_url == target_server.url("/echo"));
+
+        const auto echoes = target_server.recorded_echoes();
+        GECKO_CHECK(echoes.size() == 1);
+        GECKO_CHECK(echoes[0].headers.find("authorization") == echoes[0].headers.end());
+        GECKO_CHECK(echoes[0].headers.at("x-trace") == "ok");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -623,6 +839,7 @@ int main() {
         test_timeout_enforcement(server);
         test_preflight_diagnostics(server);
         test_duration_mode_load_test(server);
+        test_redirect_following(server);
         server.stop();
 
         std::cout << "All Gecko integration tests passed.\n";

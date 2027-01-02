@@ -427,7 +427,11 @@ void print_report(const Config& config, const Metrics& metrics) {
         std::cout << "  Total Requests:  " << config.requests << '\n';
     }
     std::cout << "  Concurrency:     " << config.concurrency << '\n'
-              << "  Timeout:         " << config.timeout_seconds << " s\n\n";
+              << "  Timeout:         " << config.timeout_seconds << " s\n";
+    if (config.follow_redirects) {
+        std::cout << "  Follow Redirects: yes (max 10)\n";
+    }
+    std::cout << '\n';
 
     const char* err_color = (metrics.failed_requests == 0) ? green : red;
 
@@ -447,6 +451,20 @@ void print_report(const Config& config, const Metrics& metrics) {
         std::cout << "  Sample Error:    " << red << metrics.sample_error << reset << "\n";
     }
     std::cout << "\n";
+
+    if (config.follow_redirects) {
+        const std::string& final_url =
+            metrics.sample_effective_url.empty() ? config.url : metrics.sample_effective_url;
+        std::cout << bold << "=== Redirect Information ===" << reset << '\n'
+                  << "  Original URL:    " << config.url << '\n'
+                  << "  Final URL:       " << cyan << final_url << reset << '\n'
+                  << "  Redirects:       " << metrics.max_redirects
+                  << " (total hops: " << metrics.total_redirects << ")\n";
+        if (metrics.sample_final_status > 0) {
+            std::cout << "  Final Status:    " << metrics.sample_final_status << '\n';
+        }
+        std::cout << '\n';
+    }
 
     const double max_lat = metrics.max_latency_ms;
     std::cout << bold << "=== Latency Distribution (ms) ===" << reset << '\n'
