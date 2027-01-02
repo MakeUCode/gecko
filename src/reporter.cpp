@@ -22,6 +22,7 @@
 #include <io.h>
 #include <windows.h>
 #else
+#include <sys/ioctl.h>
 #include <unistd.h>
 #endif
 
@@ -91,6 +92,24 @@ std::string make_bar(double value, double max_value, bool use_color, int width =
         return solid + empty;
     }
     return "\033[92m" + solid + "\033[90m" + empty + "\033[0m";
+}
+
+// Progress text contains only ASCII, single-cell glyphs and ANSI SGR sequences.
+std::size_t progress_columns(const std::string& text) {
+    std::size_t width = 0;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\033' && i + 1 < text.size() && text[i + 1] == '[') {
+            const auto end = text.find('m', i + 2);
+            if (end != std::string::npos) {
+                i = end;
+                continue;
+            }
+        }
+        if ((static_cast<unsigned char>(text[i]) & 0xc0U) != 0x80U) {
+            ++width;
+        }
+    }
+    return width;
 }
 
 } // namespace
@@ -287,8 +306,47 @@ CursorHideGuard::~CursorHideGuard() {
     }
 }
 
-bool should_render_live_progress() {
-    return should_use_color();
+bool should_render_live_progress(bool quiet) {
+    return !quiet && should_use_color();
+}
+
+int terminal_columns() {
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO info{};
+    const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (out != nullptr && out != INVALID_HANDLE_VALUE && GetConsoleScreenBufferInfo(out, &info)) {
+        const int cols = info.srWindow.Right - info.srWindow.Left + 1;
+        if (cols > 0) {
+            return cols;
+        }
+    }
+#else
+    winsize size{};
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col > 0) {
+        return size.ws_col;
+    }
+#endif
+    return 80;
+}
+
+std::string format_latency_sparkline(std::span<const long long> samples, bool unicode) {
+    constexpr std::array<const char*, 8> blocks{{"\xE2\x96\x81", "\xE2\x96\x82", "\xE2\x96\x83", "\xE2\x96\x84",
+                                                 "\xE2\x96\x85", "\xE2\x96\x86", "\xE2\x96\x87", "\xE2\x96\x88"}};
+    if (samples.empty()) {
+        return {};
+    }
+    const long long maximum = std::max(1LL, *std::max_element(samples.begin(), samples.end()));
+    std::string result;
+    for (const long long sample : samples) {
+        const auto level = static_cast<std::size_t>(std::clamp(
+            std::round(7.0 * static_cast<double>(sample) / maximum), 0.0, 7.0));
+        if (unicode) {
+            result += blocks[level];
+        } else {
+            result += static_cast<char>('1' + level);
+        }
+    }
+    return result;
 }
 
 void prepare_live_terminal() {
@@ -310,90 +368,166 @@ std::string format_progress_line(int completed,
                                  double elapsed_sec,
                                  std::size_t tick,
                                  bool use_color,
-                                 int duration_seconds) {
+                                 int duration_seconds,
+                                 int in_flight,
+                                 int concurrency,
+                                 std::span<const long long> latency_samples,
+                                 int columns) {
     constexpr std::array<const char*, 10> kSpinner{{
         "\xE2\xA0\x8B", "\xE2\xA0\x99", "\xE2\xA0\xB9", "\xE2\xA0\xB8", "\xE2\xA0\xBC",
         "\xE2\xA0\xB4", "\xE2\xA0\xA6", "\xE2\xA0\xA7", "\xE2\xA0\x87", "\xE2\xA0\x8F"
     }};
 
-    const bool timed_mode = (duration_seconds > 0);
+    const bool timed_mode = duration_seconds > 0;
     const int safe_total = std::max(1, total);
     const int clamped_completed = timed_mode ? std::max(0, completed) : std::clamp(completed, 0, safe_total);
     const double target_sec = static_cast<double>(std::max(1, duration_seconds));
-    const double ratio = timed_mode ? std::clamp(elapsed_sec / target_sec, 0.0, 1.0) : static_cast<double>(clamped_completed) / static_cast<double>(safe_total);
+    const double ratio = timed_mode ? std::clamp(elapsed_sec / target_sec, 0.0, 1.0)
+                                    : static_cast<double>(clamped_completed) / static_cast<double>(safe_total);
     const double pct = ratio * 100.0;
     const double rps = (elapsed_sec > 0.0) ? (static_cast<double>(clamped_completed) / elapsed_sec) : 0.0;
 
-    constexpr int kBarWidth = 24;
-    const int filled = std::clamp(static_cast<int>(std::round(ratio * kBarWidth)), 0, kBarWidth);
+    const auto render_full = [&](int bar_width, bool show_eta, bool show_active, std::span<const long long> shown_samples) {
+        const int filled = std::clamp(static_cast<int>(std::round(ratio * bar_width)), 0, bar_width);
 
-    std::ostringstream oss;
-    oss << std::fixed << std::setprecision(1);
+        std::ostringstream oss;
+        oss << std::fixed << std::setprecision(1);
 
-    if (use_color) {
-        oss << "\033[38;2;111;191;92m" << kSpinner[tick % kSpinner.size()] << "\033[0m ";
-        oss << "\033[38;5;242m[\033[0m";
-        for (int i = 0; i < kBarWidth; ++i) {
-            if (i < filled) {
-                const int g = 191 + (i * 55) / std::max(1, kBarWidth - 1);
-                const int r = 111 - (i * 50) / std::max(1, kBarWidth - 1);
-                oss << "\033[38;2;" << r << ";" << g << ";92m\xE2\x96\x88";
+        if (use_color) {
+            oss << "\033[38;2;111;191;92m" << kSpinner[tick % kSpinner.size()] << "\033[0m ";
+            oss << "\033[38;5;242m[\033[0m";
+            for (int i = 0; i < bar_width; ++i) {
+                if (i < filled) {
+                    const int g = 191 + (i * 55) / std::max(1, bar_width - 1);
+                    const int r = 111 - (i * 50) / std::max(1, bar_width - 1);
+                    oss << "\033[38;2;" << r << ";" << g << ";92m\xE2\x96\x88";
+                } else {
+                    oss << "\033[38;5;239m\xE2\x96\x91";
+                }
+            }
+            oss << "\033[0m\033[38;5;242m]\033[0m ";
+            oss << "\033[1;38;2;190;226;128m" << std::setw(5) << pct << "%\033[0m ";
+            if (timed_mode) {
+                oss << elapsed_sec << "s/" << target_sec << "s (" << clamped_completed << " req) ";
             } else {
-                oss << "\033[38;5;239m\xE2\x96\x91";
+                oss << clamped_completed << "/" << safe_total << " req ";
+            }
+            oss << "\033[38;5;240m\xE2\x94\x82\033[0m ";
+            oss << "\033[38;2;111;191;92m" << rps << " req/s\033[0m ";
+            oss << "\033[38;5;240m\xE2\x94\x82\033[0m ";
+            if (errors == 0) {
+                oss << "\033[38;2;111;191;92m0 err\033[0m";
+            } else {
+                oss << "\033[91m" << errors << " err\033[0m";
+            }
+            if (timed_mode) {
+                const double remaining = std::max(0.0, target_sec - elapsed_sec);
+                if (show_eta && remaining > 0.0) {
+                    oss << " \033[38;5;240m\xE2\x94\x82\033[0m \033[38;5;246mrem " << remaining << "s\033[0m";
+                }
+            } else {
+                oss << " \033[38;5;240m\xE2\x94\x82\033[0m \033[38;5;246m" << elapsed_sec << "s";
+                if (show_eta && clamped_completed > 0 && clamped_completed < safe_total && rps > 0.0) {
+                    const double eta = static_cast<double>(safe_total - clamped_completed) / rps;
+                    oss << " (eta " << eta << "s)";
+                }
+                oss << "\033[0m";
+            }
+        } else {
+            oss << "[" << std::string(static_cast<std::size_t>(filled), '#')
+                << std::string(static_cast<std::size_t>(bar_width - filled), '.') << "] "
+                << std::setw(5) << pct << "% ";
+            if (timed_mode) {
+                oss << elapsed_sec << "s/" << target_sec << "s (" << clamped_completed << " req) | ";
+            } else {
+                oss << clamped_completed << "/" << safe_total << " req | ";
+            }
+            oss << rps << " req/s | " << errors << " err";
+            if (timed_mode) {
+                if (show_eta) {
+                    oss << " | rem " << std::max(0.0, target_sec - elapsed_sec) << "s";
+                }
+            } else {
+                oss << " | " << elapsed_sec << "s";
+                if (show_eta && clamped_completed > 0 && clamped_completed < safe_total && rps > 0.0) {
+                    const double eta = static_cast<double>(safe_total - clamped_completed) / rps;
+                    oss << " (eta " << eta << "s)";
+                }
             }
         }
-        oss << "\033[0m\033[38;5;242m]\033[0m ";
-        oss << "\033[1;38;2;190;226;128m" << std::setw(5) << pct << "%\033[0m ";
-        if (timed_mode) {
-            oss << elapsed_sec << "s/" << target_sec << "s (" << clamped_completed << " req) ";
-        } else {
-            oss << clamped_completed << "/" << safe_total << " req ";
+
+        if (show_active && concurrency > 0) {
+            oss << " | " << std::clamp(in_flight, 0, concurrency) << "/" << concurrency << " active";
         }
-        oss << "\033[38;5;240m\xE2\x94\x82\033[0m ";
-        oss << "\033[38;2;111;191;92m" << rps << " req/s\033[0m ";
-        oss << "\033[38;5;240m\xE2\x94\x82\033[0m ";
-        if (errors == 0) {
-            oss << "\033[38;2;111;191;92m0 err\033[0m";
-        } else {
-            oss << "\033[91m" << errors << " err\033[0m";
+        if (!shown_samples.empty()) {
+            oss << " | latency " << format_latency_sparkline(shown_samples, use_color);
         }
-        if (timed_mode) {
-            const double remaining = std::max(0.0, target_sec - elapsed_sec);
-            if (remaining > 0.0) {
-                oss << " \033[38;5;240m\xE2\x94\x82\033[0m \033[38;5;246mrem " << remaining << "s\033[0m";
-            }
-        } else {
-            oss << " \033[38;5;240m\xE2\x94\x82\033[0m \033[38;5;246m" << elapsed_sec << "s";
-            if (clamped_completed > 0 && clamped_completed < safe_total && rps > 0.0) {
-                const double eta = static_cast<double>(safe_total - clamped_completed) / rps;
-                oss << " (eta " << eta << "s)";
-            }
-            oss << "\033[0m";
+        return oss.str();
+    };
+
+    auto full = render_full(24, true, true, latency_samples);
+    if (columns <= 0) {
+        return full;
+    }
+
+    // Leave the final terminal cell unused so a write cannot trigger auto-wrap.
+    const auto available = static_cast<std::size_t>(std::max(0, columns - 1));
+    if (progress_columns(full) <= available) {
+        return full;
+    }
+    // Preserve the colored bar and sampled latency whenever possible. Shorten
+    // the bar first, then drop optional trailing information before falling back.
+    for (const int bar_width : {12, 8}) {
+        full = render_full(bar_width, true, true, latency_samples);
+        if (progress_columns(full) <= available) {
+            return full;
         }
-    } else {
-        oss << "[" << std::string(static_cast<std::size_t>(filled), '#')
-            << std::string(static_cast<std::size_t>(kBarWidth - filled), '.') << "] "
-            << std::setw(5) << pct << "% ";
-        if (timed_mode) {
-            oss << elapsed_sec << "s/" << target_sec << "s (" << clamped_completed << " req) | ";
-        } else {
-            oss << clamped_completed << "/" << safe_total << " req | ";
+    }
+    for (const bool show_active : {true, false}) {
+        full = render_full(8, false, show_active, latency_samples);
+        if (progress_columns(full) <= available) {
+            return full;
         }
-        oss << rps << " req/s | "
-            << errors << " err | ";
-        if (timed_mode) {
-            const double remaining = std::max(0.0, target_sec - elapsed_sec);
-            oss << "rem " << remaining << "s";
-        } else {
-            oss << elapsed_sec << "s";
-            if (clamped_completed > 0 && clamped_completed < safe_total && rps > 0.0) {
-                const double eta = static_cast<double>(safe_total - clamped_completed) / rps;
-                oss << " (eta " << eta << "s)";
-            }
+    }
+    // Shorten the displayed history on narrow terminals before hiding it.
+    for (const std::size_t count : {6U, 3U, 0U}) {
+        full = render_full(8, false, false, latency_samples.last(std::min(count, latency_samples.size())));
+        if (progress_columns(full) <= available) {
+            return full;
         }
     }
 
-    return oss.str();
+    std::ostringstream compact;
+    compact << std::fixed << std::setprecision(0) << pct << "% ";
+    if (timed_mode) {
+        compact << elapsed_sec << "s/" << target_sec << "s " << clamped_completed << " req ";
+    } else {
+        compact << clamped_completed << "/" << safe_total << " ";
+    }
+    compact << rps << " req/s " << errors << " err";
+    if (concurrency > 0) {
+        compact << " " << std::clamp(in_flight, 0, concurrency) << "/" << concurrency << " active";
+    }
+    auto compact_text = compact.str();
+    if (compact_text.size() <= available) {
+        if (!latency_samples.empty()) {
+            const auto with_latency = compact_text + " | latency " + format_latency_sparkline(latency_samples, use_color);
+            if (progress_columns(with_latency) <= available) {
+                return with_latency;
+            }
+        }
+        return compact_text;
+    }
+
+    // Narrow terminals still get a bounded ASCII progress indicator.
+    std::ostringstream minimal;
+    minimal << std::fixed << std::setprecision(0) << pct << "% ";
+    if (timed_mode) {
+        minimal << elapsed_sec << "s/" << target_sec << "s " << clamped_completed << " req";
+    } else {
+        minimal << clamped_completed << "/" << safe_total;
+    }
+    return minimal.str().substr(0, available);
 }
 
 void clear_progress_line() {

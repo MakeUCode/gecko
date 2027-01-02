@@ -73,6 +73,11 @@ gecko run \
 gecko run --url http://localhost:3000/api/download --requests 10 --concurrency 2 --follow-redirects
 ```
 
+Live progress samples the latest completed request latency on each refresh and
+shows active requests when the terminal is wide enough. Narrow terminals use a
+compact progress line. Pass `--quiet` (`-q`) to hide live progress without
+suppressing the final report.
+
 > **Redirect semantics:** Redirect following (`--follow-redirects` / `-L`) is **off by default** so `3xx` endpoints can be measured directly. When enabled, Gecko follows HTTP/HTTPS redirects up to 10 hops, includes the full redirect chain in request latency, preserves `POST` on `307`/`308` while switching `POST` to `GET` on `301`/`302`/`303`, and strips sensitive `Authorization` / `Proxy-Authorization` / `Cookie` headers on cross-origin redirects.
 
 ## Global / npm Installation
